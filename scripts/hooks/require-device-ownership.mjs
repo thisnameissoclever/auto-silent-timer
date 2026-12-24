@@ -117,8 +117,14 @@ async function main() {
           + `(listed in ${blockerListPath()}). Wait until it exits and retry.`,
         );
       }
-    } catch {
-      // Unreadable process list falls through so a host glitch does not lock out work.
+    } catch (error) {
+      // Fail closed only when a configured blocker list cannot be inspected;
+      // runningBlockers returns [] without spawning when the list is absent or empty.
+      const detail = error instanceof Error ? error.message : String(error);
+      return deny(
+        `Emulator start blocked because running processes could not be inspected (${detail}). `
+        + `Check ${blockerListPath()} and retry.`,
+      );
     }
   }
 

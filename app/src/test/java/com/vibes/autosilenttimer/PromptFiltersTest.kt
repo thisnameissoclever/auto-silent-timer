@@ -263,6 +263,14 @@ class PromptFiltersTest {
     }
 
     @Test
+    fun computeResumeDayOffset_handlesMaximumCustomDayInputInConstantTime() {
+        val la = TimeZone.getTimeZone("America/Los_Angeles")
+        val start = epochMillis(la, 2026, Calendar.MAY, 10, 12, 0)
+        val end = start + (999_999L * 86_400_000L)
+        assertEquals(999_999, computeResumeDayOffset(start, end, la))
+    }
+
+    @Test
     fun promptTimeout_defaultsAndConvertsToMillisOrNull() {
         assertEquals(10, DEFAULT_PROMPT_TIMEOUT_SECONDS)
         assertEquals(listOf(5, 10, 15, 30, 0), PROMPT_TIMEOUT_OPTIONS_SECONDS)

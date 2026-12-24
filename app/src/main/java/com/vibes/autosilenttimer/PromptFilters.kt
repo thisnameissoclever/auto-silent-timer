@@ -1,6 +1,8 @@
 package com.vibes.autosilenttimer
 
-import java.util.Calendar
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.util.TimeZone
 import kotlin.math.abs
 
@@ -116,48 +118,18 @@ internal fun computeTimerProgressPermille(remainingMs: Long, totalDurationMs: Lo
  * `0` means the same local day, `1` means tomorrow, and `2+` means N days ahead.
  * Past resume times clamp to `0`.
  *
- * Stepping by [Calendar.DAY_OF_YEAR] from truncated local midnights avoids the
- * classic 23-hour/25-hour millisecond division bugs across DST transitions.
- * Comparing year and day-of-year also handles zones where 00:00 does not exist
- * on spring-forward night and [Calendar] shifts midnight forward to 01:00.
+ * Uses O(1) [LocalDate] arithmetic via [ChronoUnit.DAYS.between] (available on
+ * API 26+) so DST shifts and large 6-digit day inputs never drift or stall the UI.
  */
 internal fun computeResumeDayOffset(
     nowMillis: Long,
     resumeMillis: Long,
     timeZone: TimeZone = TimeZone.getDefault()
 ): Int {
-    val startCal = Calendar.getInstance(timeZone).apply {
-        timeInMillis = nowMillis
-        truncateToLocalMidnight()
-    }
-    val resumeCal = Calendar.getInstance(timeZone).apply {
-        timeInMillis = resumeMillis
-        truncateToLocalMidnight()
-    }
-
-    val resumeYear = resumeCal.get(Calendar.YEAR)
-    val resumeDayOfYear = resumeCal.get(Calendar.DAY_OF_YEAR)
-    if (startCal.get(Calendar.YEAR) > resumeYear ||
-        (startCal.get(Calendar.YEAR) == resumeYear &&
-            startCal.get(Calendar.DAY_OF_YEAR) >= resumeDayOfYear)
-    ) {
-        return 0
-    }
-
-    var days = 0
-    while (startCal.get(Calendar.YEAR) < resumeYear ||
-        (startCal.get(Calendar.YEAR) == resumeYear &&
-            startCal.get(Calendar.DAY_OF_YEAR) < resumeDayOfYear)
-    ) {
-        startCal.add(Calendar.DAY_OF_YEAR, 1)
-        days++
-    }
-    return days
-}
-
-private fun Calendar.truncateToLocalMidnight() {
-    set(Calendar.HOUR_OF_DAY, 0)
-    set(Calendar.MINUTE, 0)
-    set(Calendar.SECOND, 0)
-    set(Calendar.MILLISECOND, 0)
+    val zone: ZoneId = timeZone.toZoneId()
+    val startDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    val resumeDate = Instant.ofEpochMilli(resumeMillis).atZone(zone).toLocalDate()
+    val days = ChronoUnit.DAYS.between(startDate, resumeDate)
+    if (days <= 0L) return 0
+    return days.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }

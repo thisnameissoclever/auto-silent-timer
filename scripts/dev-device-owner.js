@@ -937,7 +937,14 @@ function withRecordLock(mutator, options = {}) {
       if (error.code !== 'EEXIST') return { acquired: false, record: readRecord(options) };
 
       let age = Infinity;
-      try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { age = Infinity; }
+      try {
+        age = Date.now() - fs.statSync(lock).mtimeMs;
+      } catch (statError) {
+        // Lock was released right before statSync; retry mkdirSync immediately
+        // instead of breaking a brand-new lock created by another process.
+        if (statError && statError.code === 'ENOENT') continue;
+        age = Infinity;
+      }
       if (age > staleMs) {
         // Break by RENAME, not by delete. Deleting is check-then-act: one waiter
         // could stat a stale lock, be descheduled while another waiter broke it
@@ -1306,7 +1313,7 @@ function settleDetachedMetroStart(identity, receipt, options = {}) {
  *
  * `running` names the resources a probe actually saw, per resource. One flag for
  * the whole set stamped `confirmedRunningAt` on hardware the probe never looked
- * at, which cancelled a still-booting emulator's protection and let a second
+ * at, which canceled a still-booting emulator's protection and let a second
  * conversation launch straight over it.
  */
 function refresh(resources, identity, options = {}) {

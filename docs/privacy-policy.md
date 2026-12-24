@@ -1,6 +1,6 @@
 # Auto Silent Timer Privacy Policy
 
-Effective date: July 14, 2026
+Effective date: December 24, 2026
 
 Auto Silent Timer is developed and operated by Tim Woodruff.
 
@@ -16,6 +16,7 @@ Auto Silent Timer stores only the following settings locally on the user's devic
 2. The user's most recently selected timer duration and time unit.
 3. The duration and end time of an active silent-mode timer.
 4. Prompt preferences, including whether to prompt only while the screen is on, whether to skip Wi-Fi routine transitions, and the prompt auto-dismiss timeout.
+5. Local monitoring-service status and last stop reason, used only to explain on screen why background monitoring stopped.
 
 This information remains on the device and is used only to provide the app's timer and ringer-restoration features. Uninstalling the app removes this locally stored app data, subject to the device's Android backup and restore settings.
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -373,6 +374,53 @@ describe('deviceCommandLib.mjs classification', () => {
       classifyDeviceCommand('powershell -NoProfile -Command "adb -s emulator-5554 install x.apk"').resources,
       ['emulator'],
     );
+    assert.deepEqual(classifyDeviceCommand('sudo -u root adb -s emulator-5554 install app.apk').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('env -u FOO adb -s emulator-5554 install app.apk').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('env -C dir adb -s emulator-5554 install app.apk').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('timeout -k 5 30 adb -s emulator-5554 install app.apk').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('stdbuf -o L adb -s emulator-5554 install app.apk').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('echo $(adb -s emulator-5554 install app.apk)').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('echo `adb -s emulator-5554 install app.apk`').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('(adb -s emulator-5554 install app.apk)').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('npm --prefix . run install-apk').resources, ['emulator', 'physical-device']);
+    assert.deepEqual(classifyDeviceCommand('npm -C . run install-apk').resources, ['emulator', 'physical-device']);
+    assert.deepEqual(
+      classifyDeviceCommand('node --max-old-space-size=4096 scripts/run-adb.js -s emulator-5554 install app.apk').resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('node --env-file=.env scripts/run-gradle.js installDebug').resources,
+      ['emulator', 'physical-device'],
+    );
+    assert.deepEqual(classifyDeviceCommand('Start-Process adb -s emulator-5554 install app.apk').resources, ['emulator']);
+    assert.deepEqual(
+      classifyDeviceCommand('Start-Process adb -ArgumentList "-s", "emulator-5554", "install", "app.apk"').resources,
+      ['emulator'],
+    );
+    assert.deepEqual(classifyDeviceCommand('bash -ec "adb -s emulator-5554 install app.apk"').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('cmd /c"adb -s emulator-5554 install app.apk"').resources, ['emulator']);
+    if (process.platform === 'win32') {
+      assert.deepEqual(
+        classifyDeviceCommand('C:\\Android\\Sdk\\platform-tools\\adb.exe -s emulator-5554 install app.apk', { toolName: 'shell_command' }).resources,
+        ['emulator'],
+      );
+      assert.deepEqual(
+        classifyDeviceCommand('node scripts\\run-adb.js -s emulator-5554 install app.apk', { toolName: 'shell_command' }).resources,
+        ['emulator'],
+      );
+      assert.deepEqual(
+        classifyDeviceCommand('.\\gradlew.bat installDebug', { toolName: 'shell_command' }).resources,
+        ['emulator', 'physical-device'],
+      );
+      assert.deepEqual(
+        classifyDeviceCommand('echo "foo\\" ; adb -s emulator-5554 install app.apk', { toolName: 'shell_command' }).resources,
+        ['emulator'],
+      );
+    }
+    assert.deepEqual(
+      classifyDeviceCommand('C:\\Android\\Sdk\\platform-tools\\adb.exe -s emulator-5554 install app.apk', { toolName: 'PowerShell' }).resources,
+      ['emulator'],
+    );
   });
 });
 
@@ -462,7 +510,8 @@ describe('lifecycle hooks', () => {
   it('refreshes heartbeat and reminds at most once on Stop while running', async () => {
     const harness = await makeHarness({ emulatorAttached: true });
     const sessionId = `stop-session-${Date.now()}`;
-    const counterPath = path.join(os.tmpdir(), `auto-silent-timer-device-stop-${sessionId}.json`);
+    const digest = crypto.createHash('sha256').update(sessionId).digest('hex').slice(0, 16);
+    const counterPath = path.join(os.tmpdir(), `auto-silent-timer-device-stop-${digest}.json`);
     try {
       const seeded = deviceOwner.claim(
         ['emulator'],

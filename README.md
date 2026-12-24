@@ -8,7 +8,7 @@ The app runs entirely on the device. It has no internet permission, accounts, an
 
 1. Android SDK 36
 2. JDK 17 through 23, or Android Studio's bundled JBR
-3. Node.js 16 or newer for the repository helper scripts
+3. Node.js 18 or newer for the repository helper scripts and tests
 
 ## Builds
 

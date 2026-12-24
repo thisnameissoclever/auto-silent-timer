@@ -174,8 +174,10 @@ function buildFindings(reality, record, nowMs, blockers) {
 function deepProcessScan() {
   try {
     if (process.platform === 'win32') {
+      const system = process.env.SystemRoot || process.env.SYSTEMROOT || process.env.windir || 'C:\\Windows';
+      const powershell = `${system}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
       const output = execFileSync(
-        'powershell',
+        powershell,
         ['-NoProfile', '-NonInteractive', '-Command',
           "Get-CimInstance Win32_Process -Filter \"Name like 'emulator%' or Name like 'qemu-system%'\" | "
           + 'Select-Object ProcessId,Name | ConvertTo-Json -Compress'],
@@ -466,9 +468,17 @@ async function release(options) {
       );
       return 1;
     }
-    const released = deviceOwner.release([resource], {}, { force: true, allowActiveDetachedMetroRelease: true });
+    const released = deviceOwner.release([resource], {}, {
+      force: true,
+      allowActiveDetachedMetroRelease: true,
+      expectedEntries: { [resource]: entry },
+    });
     if (!released.acquired) {
       process.stderr.write('The ownership record was busy; nothing was released. Try again.\n');
+      return 1;
+    }
+    if (released.record.resources[resource] !== null) {
+      process.stderr.write(`The ${resource} ownership record changed before release. The current claim remains in place.\n`);
       return 1;
     }
     process.stdout.write(`Released ${resource}, which was held by a conversation with no session id.\n`);
@@ -497,9 +507,14 @@ async function release(options) {
     force: true,
     holder,
     allowActiveDetachedMetroRelease: Boolean(options.force),
+    expectedEntries: { [resource]: entry },
   });
   if (!released.acquired) {
     process.stderr.write('The ownership record was busy; nothing was released. Try again.\n');
+    return 1;
+  }
+  if (released.record.resources[resource] !== null) {
+    process.stderr.write(`The ${resource} ownership record changed before release. The current claim remains in place.\n`);
     return 1;
   }
   process.stdout.write(`Released ${resource} (was session ${entry.sessionId}).\n`);

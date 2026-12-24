@@ -55,10 +55,9 @@ class MonitorService : Service() {
     private var connectivityManager: ConnectivityManager? = null
     private var wifiCallback: ConnectivityManager.NetworkCallback? = null
 
-    // Main-thread-only Wi-Fi state used to ignore the initial callback for a
-    // network that was already connected when the service started.
-    private var initialWifiNetwork: Network? = null
-    private var seenInitialWifi: Boolean = false
+    // Main-thread-only Wi-Fi state used to ignore initial callbacks for networks
+    // that were already connected when the service started (including behind a VPN).
+    private val initialWifiNetworks = mutableSetOf<Network>()
     private val activeWifiNetworks = mutableSetOf<Network>()
     private var lastSilenceEventAt: Long = 0L
 
@@ -125,42 +124,39 @@ class MonitorService : Service() {
     /**
      * Subscribes to Wi-Fi availability transitions for routine correlation.
      *
-     * ConnectivityManager immediately replays `onAvailable` for an already
-     * connected Wi-Fi network, which would otherwise look like a fresh arrival
-     * right at service startup. Snapshot the active network only if it carries
-     * [NetworkCapabilities.TRANSPORT_WIFI]; when there is no active Wi-Fi at
-     * startup, mark the seed already consumed so the next connect counts as real.
+     * ConnectivityManager immediately replays `onAvailable` for every Wi-Fi
+     * network that is already connected. Snapshot all currently connected
+     * [NetworkCapabilities.TRANSPORT_WIFI] networks rather than only
+     * [ConnectivityManager.getActiveNetwork], because a VPN or non-default
+     * cellular route hides the underlying Wi-Fi handle from `activeNetwork` and
+     * would otherwise record a fake transition right at startup.
      * All mutations hop onto [handler] and guard against a stale callback after
      * [onDestroy].
      */
+    @Suppress("DEPRECATION") // allNetworks is needed to snapshot non-default Wi-Fi handles (e.g. behind a VPN).
     private fun registerWifiCallback() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         connectivityManager = cm
 
-        val active = try {
-            cm.activeNetwork
+        initialWifiNetworks.clear()
+        val existingNetworks = try {
+            cm.allNetworks
         } catch (e: SecurityException) {
-            null
+            emptyArray()
         } catch (e: RuntimeException) {
-            null
+            emptyArray()
         }
-        val activeCaps = if (active != null) {
-            try {
-                cm.getNetworkCapabilities(active)
+        for (net in existingNetworks) {
+            val caps = try {
+                cm.getNetworkCapabilities(net)
             } catch (e: SecurityException) {
                 null
             } catch (e: RuntimeException) {
                 null
             }
-        } else {
-            null
-        }
-        if (active != null && activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
-            initialWifiNetwork = active
-            seenInitialWifi = false
-        } else {
-            initialWifiNetwork = null
-            seenInitialWifi = true
+            if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                initialWifiNetworks.add(net)
+            }
         }
 
         val request = NetworkRequest.Builder()
@@ -172,12 +168,9 @@ class MonitorService : Service() {
                 val cb = this
                 handler.post {
                     if (wifiCallback !== cb) return@post
-                    if (!seenInitialWifi) {
-                        seenInitialWifi = true
-                        if (network == initialWifiNetwork) {
-                            activeWifiNetworks.add(network)
-                            return@post
-                        }
+                    if (initialWifiNetworks.remove(network)) {
+                        activeWifiNetworks.add(network)
+                        return@post
                     }
                     if (!activeWifiNetworks.add(network)) return@post
                     RingerController.noteWifiTransition(atMs)
@@ -191,12 +184,7 @@ class MonitorService : Service() {
                 handler.post {
                     if (wifiCallback !== cb) return@post
                     val removed = activeWifiNetworks.remove(network)
-                    val lostInitialBeforeAvailable = if (!seenInitialWifi && network == initialWifiNetwork) {
-                        seenInitialWifi = true
-                        true
-                    } else {
-                        false
-                    }
+                    val lostInitialBeforeAvailable = initialWifiNetworks.remove(network)
                     if (removed || lostInitialBeforeAvailable) {
                         RingerController.noteWifiTransition(atMs)
                         onWifiTransition(atMs)
@@ -223,8 +211,7 @@ class MonitorService : Service() {
         val callback = wifiCallback
         wifiCallback = null
         connectivityManager = null
-        initialWifiNetwork = null
-        seenInitialWifi = false
+        initialWifiNetworks.clear()
         activeWifiNetworks.clear()
         if (cm != null && callback != null) {
             try {

@@ -3,6 +3,7 @@
  * Stop hook: refreshes held-resource heartbeats and reminds a conversation once
  * if it ends a turn while still holding a running emulator or physical device.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,11 +18,9 @@ function allow() {
 }
 
 function counterFile(identity) {
-  const key = identity.sessionId || identity.transcriptPath || 'unknown-session';
-  return path.join(
-    os.tmpdir(),
-    `auto-silent-timer-device-stop-${String(key).replace(/[^a-zA-Z0-9_-]/g, '_')}.json`,
-  );
+  const key = String(identity.sessionId || identity.transcriptPath || 'unknown-session');
+  const digest = crypto.createHash('sha256').update(key).digest('hex').slice(0, 16);
+  return path.join(os.tmpdir(), `auto-silent-timer-device-stop-${digest}.json`);
 }
 
 function blocksSoFar(file) {

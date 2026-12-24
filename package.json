@@ -24,6 +24,6 @@
     "decrypt-keystore": "node scripts/crypto-keystore.js decrypt"
   },
   "engines": {
-    "node": ">=16"
+    "node": ">=18"
   }
 }

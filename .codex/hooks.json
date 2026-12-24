@@ -8,7 +8,7 @@
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/scripts/hooks/require-device-ownership.mjs\"",
             "timeout": 15,
-            "commandWindows": "powershell -NoProfile -Command '$root = git rev-parse --show-toplevel; node (Join-Path $root \"scripts/hooks/require-device-ownership.mjs\")'"
+            "commandWindows": "powershell -NoProfile -WindowStyle Hidden -Command '$root = git rev-parse --show-toplevel; if ($root) { node (Join-Path $root \"scripts/hooks/require-device-ownership.mjs\") }'"
           }
         ]
       }
@@ -21,7 +21,7 @@
             "command": "node \"$(git rev-parse --show-toplevel)/scripts/hooks/remind-device-ownership-on-stop.mjs\"",
             "timeout": 15,
             "statusMessage": "Checking held test hardware",
-            "commandWindows": "powershell -NoProfile -Command '$root = git rev-parse --show-toplevel; node (Join-Path $root \"scripts/hooks/remind-device-ownership-on-stop.mjs\")'"
+            "commandWindows": "powershell -NoProfile -WindowStyle Hidden -Command '$root = git rev-parse --show-toplevel; if ($root) { node (Join-Path $root \"scripts/hooks/remind-device-ownership-on-stop.mjs\") }'"
           }
         ]
       }
@@ -33,7 +33,7 @@
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/scripts/hooks/release-device-ownership-on-end.mjs\"",
             "timeout": 15,
-            "commandWindows": "powershell -NoProfile -Command '$root = git rev-parse --show-toplevel; node (Join-Path $root \"scripts/hooks/release-device-ownership-on-end.mjs\")'"
+            "commandWindows": "powershell -NoProfile -WindowStyle Hidden -Command '$root = git rev-parse --show-toplevel; if ($root) { node (Join-Path $root \"scripts/hooks/release-device-ownership-on-end.mjs\") }'"
           }
         ]
       }
