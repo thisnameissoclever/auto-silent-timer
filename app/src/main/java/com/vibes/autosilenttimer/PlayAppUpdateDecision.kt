@@ -25,7 +25,6 @@ object PlayAppUpdateDecision {
         INSTALLED,
         FAILED,
         CANCELED,
-        REQUIRES_UI_INTENT,
         UNKNOWN
     }
 

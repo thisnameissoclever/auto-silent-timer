@@ -96,11 +96,23 @@ class PlayAppUpdateDecisionTest {
 
     @Test
     fun highPriorityBypassesCooldownAndBackwardClockJumpAllowsPrompt() {
+        val nonUrgent = PlayAppUpdateDecision.decide(
+            inputs(priority = 3, lastPromptAtMillis = now - 5_000L)
+        )
+        assertEquals(Action.NONE, nonUrgent.action)
+        assertEquals("recently_prompted", nonUrgent.reason)
+
         val urgent = PlayAppUpdateDecision.decide(
             inputs(priority = 4, lastPromptAtMillis = now - 5_000L)
         )
         assertEquals(Action.START_FLEXIBLE, urgent.action)
         assertEquals("high_priority", urgent.reason)
+
+        val clampedHigh = PlayAppUpdateDecision.decide(
+            inputs(priority = 99, lastPromptAtMillis = now - 5_000L)
+        )
+        assertEquals(Action.START_FLEXIBLE, clampedHigh.action)
+        assertEquals("high_priority", clampedHigh.reason)
 
         val backwardClock = PlayAppUpdateDecision.decide(
             inputs(priority = 0, lastPromptAtMillis = now + 60_000L)
@@ -132,8 +144,28 @@ class PlayAppUpdateDecisionTest {
             PlayAppUpdateController.mapInstallStatus(PlayInstallStatus.UNKNOWN)
         )
         assertEquals(
+            InstallStatus.PENDING,
+            PlayAppUpdateController.mapInstallStatus(PlayInstallStatus.PENDING)
+        )
+        assertEquals(
+            InstallStatus.DOWNLOADING,
+            PlayAppUpdateController.mapInstallStatus(PlayInstallStatus.DOWNLOADING)
+        )
+        assertEquals(
             InstallStatus.DOWNLOADED,
             PlayAppUpdateController.mapInstallStatus(PlayInstallStatus.DOWNLOADED)
+        )
+        assertEquals(
+            InstallStatus.INSTALLING,
+            PlayAppUpdateController.mapInstallStatus(PlayInstallStatus.INSTALLING)
+        )
+        assertEquals(
+            InstallStatus.INSTALLED,
+            PlayAppUpdateController.mapInstallStatus(PlayInstallStatus.INSTALLED)
+        )
+        assertEquals(
+            InstallStatus.FAILED,
+            PlayAppUpdateController.mapInstallStatus(PlayInstallStatus.FAILED)
         )
         assertEquals(
             InstallStatus.CANCELED,

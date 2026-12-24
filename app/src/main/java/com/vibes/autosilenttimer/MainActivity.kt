@@ -167,7 +167,7 @@ class MainActivity : AppCompatActivity() {
             R.string.msg_update_ready,
             Snackbar.LENGTH_INDEFINITE
         ).apply {
-            setBackgroundTint(color(R.color.card_bg))
+            setBackgroundTint(color(R.color.tonal_bg))
             setTextColor(color(R.color.text_primary))
             setActionTextColor(color(R.color.brand_primary_text))
             setAction(R.string.action_restart) {

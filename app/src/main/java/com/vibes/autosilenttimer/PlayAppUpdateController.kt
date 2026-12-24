@@ -1,12 +1,12 @@
 package com.vibes.autosilenttimer
 
 import android.app.Activity
-import android.content.IntentSender
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
 import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
@@ -98,7 +98,12 @@ class PlayAppUpdateController(
                 when (decision.action) {
                     Action.SHOW_INSTALL_READY -> onUpdateDownloaded()
                     Action.START_FLEXIBLE -> {
-                        if (activity.isFinishing || activity.isDestroyed) return@addOnSuccessListener
+                        if (activity.isFinishing ||
+                            activity.isDestroyed ||
+                            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        ) {
+                            return@addOnSuccessListener
+                        }
                         flowInFlight = true
                         val started = try {
                             appUpdateManager.startUpdateFlowForResult(
@@ -106,9 +111,6 @@ class PlayAppUpdateController(
                                 updateLauncher,
                                 AppUpdateOptions.defaultOptions(AppUpdateType.FLEXIBLE)
                             )
-                        } catch (e: IntentSender.SendIntentException) {
-                            Log.w(TAG, "Failed to launch Play update flow", e)
-                            false
                         } catch (e: RuntimeException) {
                             Log.w(TAG, "Unexpected error launching Play update flow", e)
                             false
@@ -123,6 +125,9 @@ class PlayAppUpdateController(
             .addOnFailureListener { error ->
                 checkInFlight = false
                 Log.i(TAG, "Play update check unavailable: ${error.message}")
+            }
+            .addOnCanceledListener {
+                checkInFlight = false
             }
     }
 
@@ -154,7 +159,6 @@ class PlayAppUpdateController(
             PlayInstallStatus.INSTALLED -> InstallStatus.INSTALLED
             PlayInstallStatus.FAILED -> InstallStatus.FAILED
             PlayInstallStatus.CANCELED -> InstallStatus.CANCELED
-            PlayInstallStatus.REQUIRES_UI_INTENT -> InstallStatus.REQUIRES_UI_INTENT
             // Play reports UNKNOWN (0) when no update install is active.
             PlayInstallStatus.UNKNOWN -> InstallStatus.NONE
             else -> InstallStatus.UNKNOWN
