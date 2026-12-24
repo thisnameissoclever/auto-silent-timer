@@ -24,6 +24,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.snackbar.Snackbar
 import com.vibes.autosilenttimer.databinding.ActivityMainBinding
 import com.vibes.autosilenttimer.databinding.ItemPermissionRowBinding
 import java.text.DateFormat
@@ -73,6 +74,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: Prefs
+    private lateinit var playUpdateController: PlayAppUpdateController
+    private var updateReadySnackbar: Snackbar? = null
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -112,6 +115,12 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         prefs = Prefs(this)
+        playUpdateController = PlayAppUpdateController(
+            activity = this,
+            prefs = prefs,
+            onUpdateDownloaded = ::showUpdateReadySnackbar,
+            onUpdateNotReady = ::dismissUpdateReadySnackbar
+        )
 
         setupEdgeToEdge()
         initAccordionRows()
@@ -120,11 +129,17 @@ class MainActivity : AppCompatActivity() {
         updateAccordionVisibility(animateChevron = false)
     }
 
+    override fun onStart() {
+        super.onStart()
+        playUpdateController.onStart()
+    }
+
     override fun onResume() {
         super.onResume()
         syncFilterSwitches()
         refreshPermissions()
         maybeAutoStartMonitoring()
+        playUpdateController.checkForUpdate()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }
@@ -132,6 +147,39 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
+    }
+
+    override fun onStop() {
+        playUpdateController.onStop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        dismissUpdateReadySnackbar()
+        super.onDestroy()
+    }
+
+    private fun showUpdateReadySnackbar() {
+        if (isFinishing || isDestroyed) return
+        if (updateReadySnackbar?.isShownOrQueued == true) return
+        updateReadySnackbar = Snackbar.make(
+            binding.root,
+            R.string.msg_update_ready,
+            Snackbar.LENGTH_INDEFINITE
+        ).apply {
+            setBackgroundTint(color(R.color.card_bg))
+            setTextColor(color(R.color.text_primary))
+            setActionTextColor(color(R.color.brand_primary_text))
+            setAction(R.string.action_restart) {
+                playUpdateController.completeUpdate()
+            }
+            show()
+        }
+    }
+
+    private fun dismissUpdateReadySnackbar() {
+        updateReadySnackbar?.dismiss()
+        updateReadySnackbar = null
     }
 
     private fun setupEdgeToEdge() {

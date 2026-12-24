@@ -28,4 +28,8 @@
     <string name="kill_notice_title_unknown">Monitoring stopped unexpectedly</string>
     <string name="kill_notice_time_running">%1$s, now running</string>
     <string name="kill_notice_time_only">%1$s</string>
+
+    <!-- Shown in a Snackbar after a flexible Google Play update finishes downloading. -->
+    <string name="msg_update_ready">Update downloaded. Restart to install.</string>
+    <string name="action_restart">Restart</string>
 </resources>

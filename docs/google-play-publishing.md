@@ -84,9 +84,9 @@ Prepared upload files are in `store-listing/`:
 3. First phone screenshot: `store-listing/phone-active-timer.png`
 4. Second phone screenshot: `store-listing/phone-silent-prompt.png`
 5. Third phone screenshot: `store-listing/phone-monitoring.png`
-6. Optional onboarding screenshot: `store-listing/phone-main.png`
+6. Fourth phone screenshot (custom duration prompt): `store-listing/phone-main.png`
 
-The phone screenshots were captured from the release APK on an API 36 emulator and contain no personal device content. Upload them in the order above so the listing leads with the completed timer workflow instead of permission setup.
+The phone screenshots are dark-mode-only 1080 by 2160 pixel 24-bit RGB captures from the redesigned UI on an API 36 emulator and contain no personal device content. Upload them in the order above so the listing leads with the active timer, timer prompt, settings/monitoring, and custom duration workflow.
 
 ## 6. Store Settings
 
