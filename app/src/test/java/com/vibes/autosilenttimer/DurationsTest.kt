@@ -37,6 +37,16 @@ class DurationsTest {
     }
 
     @Test
+    fun timeUnitOption_preservesPersistedLabelsAndProvidesShortLabels() {
+        assertEquals("minutes", TimeUnitOption.MINUTES.label)
+        assertEquals("hours", TimeUnitOption.HOURS.label)
+        assertEquals("days", TimeUnitOption.DAYS.label)
+        assertEquals("Min", TimeUnitOption.MINUTES.shortLabel)
+        assertEquals("Hr", TimeUnitOption.HOURS.shortLabel)
+        assertEquals("Day", TimeUnitOption.DAYS.shortLabel)
+    }
+
+    @Test
     fun presets_areAscendingAndPositive() {
         val millis = PRESETS.map { it.millis }
         assertEquals("presets should be sorted ascending", millis.sorted(), millis)
@@ -50,7 +60,7 @@ class DurationsTest {
 
     @Test
     fun selectionFromLastDuration_matchesRememberedPreset() {
-        val remembered = PRESETS.first { it.label == "2 hours" }
+        val remembered = PRESETS.first { it.label == "2 hr" }
 
         assertEquals(
             LastDurationSelection.Preset(remembered.millis),

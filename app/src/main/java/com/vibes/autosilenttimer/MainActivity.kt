@@ -4,43 +4,95 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
+import android.view.LayoutInflater
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.AttrRes
-import androidx.annotation.ColorInt
+import androidx.annotation.ColorRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import com.google.android.material.button.MaterialButton
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.vibes.autosilenttimer.databinding.ActivityMainBinding
+import com.vibes.autosilenttimer.databinding.ItemPermissionRowBinding
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.abs
 
 /**
- * Onboarding / control screen.
+ * Main control and onboarding screen.
  *
- * Owns the [Prefs.monitoringEnabled] flag (the engine never touches it): the
- * Start/Stop button flips the flag and then starts/stops [MonitorService]. Also
- * surfaces the special permissions with deep-links to grant them, shows a live
- * countdown of any active restore timer while resumed, and reports whether the
- * service is actually alive plus why it last died ([ProcessDeath]).
+ * Owns [Prefs.monitoringEnabled] and the prompt filter flags, deep-links to
+ * system permission screens, shows a live countdown while resumed, and surfaces
+ * dismissible notices when Android kills the monitoring process ([ProcessDeath]).
  */
 class MainActivity : AppCompatActivity() {
+
+    private enum class PermissionKey(
+        @StringRes val titleRes: Int,
+        @StringRes val descRes: Int,
+        val isRequired: Boolean
+    ) {
+        OVERLAY(
+            R.string.perm_overlay_title,
+            R.string.perm_overlay_desc,
+            isRequired = true
+        ),
+        DND(
+            R.string.perm_dnd_title,
+            R.string.perm_dnd_desc,
+            isRequired = true
+        ),
+        NOTIFICATIONS(
+            R.string.perm_notifications_title,
+            R.string.perm_notifications_desc,
+            isRequired = false
+        ),
+        EXACT_ALARM(
+            R.string.perm_exact_alarm_title,
+            R.string.perm_exact_alarm_desc,
+            isRequired = false
+        ),
+        BATTERY(
+            R.string.perm_battery_title,
+            R.string.perm_battery_desc,
+            isRequired = false
+        )
+    }
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: Prefs
 
     private val handler = Handler(Looper.getMainLooper())
 
-    /** Re-renders the status block (incl. the countdown) roughly once a second. */
+    /** Prevents programmatic switch updates from triggering listener side effects. */
+    private var updatingUi = false
+
+    /** Accordion starts collapsed on each launch and survives 1-second status ticks. */
+    private var permissionsExpanded = false
+
+    private val segmentNormalTypeface: Typeface =
+        Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val segmentBoldTypeface: Typeface =
+        Typeface.create("sans-serif", Typeface.BOLD)
+
+    /** Reusable accordion row views keyed by permission so ticks never re-inflate. */
+    private val accordionRows = LinkedHashMap<PermissionKey, ItemPermissionRowBinding>()
+    private val accordionDividers = ArrayList<View>()
+    private var lastAccordionOrder: List<PermissionKey> = emptyList()
+
+    /** Re-renders the status card (including the live countdown) roughly once a second. */
     private val ticker = object : Runnable {
         override fun run() {
             refreshStatus()
@@ -52,6 +104,7 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             refreshPermissions()
             maybeAutoStartMonitoring()
+            refreshStatus()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,28 +113,18 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         prefs = Prefs(this)
 
-        binding.btnStartStop.setOnClickListener { onStartStopClicked() }
-        binding.btnRestoreSound.setOnClickListener { onRestoreSoundClicked() }
-        binding.btnStopTimer.setOnClickListener { onStopTimerClicked() }
-
-        binding.permOverlayButton.setOnClickListener {
-            openSettings(Permissions.overlaySettingsIntent(this))
-        }
-        binding.permDndButton.setOnClickListener {
-            openSettings(Permissions.dndAccessSettingsIntent())
-        }
-        binding.permNotificationsButton.setOnClickListener { requestNotificationsPermission() }
-        binding.permExactAlarmButton.setOnClickListener {
-            openSettings(Permissions.exactAlarmSettingsIntent(this))
-        }
-        binding.permBatteryButton.setOnClickListener { onBatteryButtonClicked() }
+        setupEdgeToEdge()
+        initAccordionRows()
+        wireControls()
+        syncFilterSwitches()
+        updateAccordionVisibility(animateChevron = false)
     }
 
     override fun onResume() {
         super.onResume()
+        syncFilterSwitches()
         refreshPermissions()
         maybeAutoStartMonitoring()
-        // Drives the first status render immediately and then ticks every second.
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }
@@ -91,25 +134,138 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(ticker)
     }
 
+    private fun setupEdgeToEdge() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val isDark =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
+        }
+
+        val scroll = binding.mainScroll
+        val baseLeft = scroll.paddingLeft
+        val baseTop = scroll.paddingTop
+        val baseRight = scroll.paddingRight
+        val baseBottom = scroll.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(
+                baseLeft + insets.left,
+                baseTop + insets.top,
+                baseRight + insets.right,
+                baseBottom + insets.bottom
+            )
+            windowInsets
+        }
+    }
+
+    private fun wireControls() {
+        binding.switchMonitoring.setOnCheckedChangeListener { _, isChecked ->
+            if (!updatingUi) onMonitoringToggled(isChecked)
+        }
+        binding.switchScreenOn.setOnCheckedChangeListener { _, isChecked ->
+            if (!updatingUi) prefs.onlyPromptWhenScreenOn = isChecked
+        }
+        binding.switchSkipWifi.setOnCheckedChangeListener { _, isChecked ->
+            if (!updatingUi) prefs.skipWifiRoutines = isChecked
+        }
+        timeoutSegments().forEach { (seconds, segment) ->
+            segment.setOnClickListener {
+                prefs.promptTimeoutSeconds = seconds
+                renderTimeoutSelection()
+            }
+        }
+
+        binding.btnRestoreSound.setOnClickListener { onRestoreSoundClicked() }
+        binding.btnStopTimer.setOnClickListener { onStopTimerClicked() }
+        binding.btnDismissKill.setOnClickListener {
+            if (prefs.lastKillAt > 0L) {
+                prefs.dismissedKillAt = prefs.lastKillAt
+            }
+            refreshStatus()
+        }
+        binding.btnKillAction.setOnClickListener { onBatteryButtonClicked() }
+
+        binding.btnPermissionsToggle.setOnClickListener {
+            permissionsExpanded = !permissionsExpanded
+            updateAccordionVisibility(animateChevron = true)
+        }
+    }
+
+    private fun initAccordionRows() {
+        val inflater = LayoutInflater.from(this)
+        val dividerHeight = resources.displayMetrics.density.toInt().coerceAtLeast(1)
+        PermissionKey.entries.forEach { key ->
+            val rowBinding = ItemPermissionRowBinding.inflate(
+                inflater,
+                binding.permissionsListContainer,
+                false
+            )
+            rowBinding.permRowTitle.setText(key.titleRes)
+            rowBinding.permRowDesc.setText(key.descRes)
+            rowBinding.permRowButton.setOnClickListener { onPermissionAction(key) }
+            accordionRows[key] = rowBinding
+
+            val divider = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dividerHeight
+                )
+                setBackgroundColor(color(R.color.divider))
+            }
+            accordionDividers.add(divider)
+        }
+    }
+
+    private fun syncFilterSwitches() {
+        updatingUi = true
+        binding.switchScreenOn.isChecked = prefs.onlyPromptWhenScreenOn
+        binding.switchSkipWifi.isChecked = prefs.skipWifiRoutines
+        updatingUi = false
+        renderTimeoutSelection()
+    }
+
+    private fun timeoutSegments(): List<Pair<Int, TextView>> = listOf(
+        5 to binding.timeout5s,
+        10 to binding.timeout10s,
+        15 to binding.timeout15s,
+        30 to binding.timeout30s,
+        0 to binding.timeoutOff
+    )
+
+    private fun renderTimeoutSelection() {
+        val selectedSeconds = prefs.promptTimeoutSeconds
+        timeoutSegments().forEach { (seconds, segment) ->
+            val isSelected = seconds == selectedSeconds
+            if (isSelected) {
+                segment.setBackgroundResource(R.drawable.bg_unit_segment_active)
+                segment.setTextColor(color(R.color.white))
+                segment.typeface = segmentBoldTypeface
+            } else {
+                segment.background = null
+                segment.setTextColor(color(R.color.seg_text))
+                segment.typeface = segmentNormalTypeface
+            }
+            segment.isSelected = isSelected
+        }
+    }
+
     /**
      * Auto-starts monitoring when the user intends it on ([Prefs.monitoringEnabled],
-     * which defaults to true) and both required permissions are present. Starting an
-     * already-running service is a no-op, so this is safe to call on every resume and
-     * after the notifications-permission result. An explicit Stop sets the flag false,
-     * so it correctly prevents auto-restart until the user taps Start again.
-     *
-     * This is also the recovery path of last resort: if Android killed the service
-     * and no other hook brought it back, opening the app does.
+     * which defaults to true) and both required permissions are granted.
      */
     private fun maybeAutoStartMonitoring() {
         MonitorService.startIfEnabled(this)
     }
 
-    // region Monitoring start/stop
+    // region Monitoring and timer actions
 
-    private fun onStartStopClicked() {
-        if (prefs.monitoringEnabled) {
-            // Stop: flip the flag first, then stop the engine.
+    private fun onMonitoringToggled(enable: Boolean) {
+        if (!enable) {
             prefs.monitoringEnabled = false
             MonitorService.stop(this)
             toast(R.string.msg_monitoring_stopped)
@@ -117,39 +273,36 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        // Overlay + DND access are required for the core flow to work at all.
-        if (!Permissions.canDrawOverlays(this) || !Permissions.hasDndAccess(this)) {
+        if (!hasRequiredPermissions()) {
+            updatingUi = true
+            binding.switchMonitoring.isChecked = false
+            updatingUi = false
             toast(R.string.msg_permission_required)
             refreshPermissions()
+            refreshStatus()
             return
         }
 
-        // Start: flip the flag first, then start the engine.
         prefs.monitoringEnabled = true
         MonitorService.start(this)
 
-        // Notifications, exact alarm and the battery exemption are recommended (not
-        // required): warn but allow.
         val recommendedMissing =
             !Permissions.hasPostNotifications(this) ||
                 !Permissions.canScheduleExactAlarms(this) ||
                 !Permissions.hasUnrestrictedBattery(this)
-        toast(if (recommendedMissing) R.string.msg_recommended_permissions else R.string.msg_monitoring_started)
+        toast(
+            if (recommendedMissing) R.string.msg_recommended_permissions
+            else R.string.msg_monitoring_started
+        )
         refreshStatus()
     }
 
-    // endregion
-
-    // region Timer actions
-
-    /** "Restore sound" — turn the ringer back on now, as if the timer had elapsed. */
     private fun onRestoreSoundClicked() {
         TimerController.restoreSound(this, alerted = false)
         toast(R.string.msg_sound_restored)
         refreshStatus()
     }
 
-    /** "Stop timer" — drop the timer but leave the phone silenced indefinitely. */
     private fun onStopTimerClicked() {
         TimerController.stopTimer(this)
         toast(R.string.msg_timer_stopped)
@@ -160,9 +313,18 @@ class MainActivity : AppCompatActivity() {
 
     // region Permission actions
 
+    private fun onPermissionAction(key: PermissionKey) {
+        when (key) {
+            PermissionKey.OVERLAY -> openSettings(Permissions.overlaySettingsIntent(this))
+            PermissionKey.DND -> openSettings(Permissions.dndAccessSettingsIntent())
+            PermissionKey.NOTIFICATIONS -> requestNotificationsPermission()
+            PermissionKey.EXACT_ALARM -> openSettings(Permissions.exactAlarmSettingsIntent(this))
+            PermissionKey.BATTERY -> onBatteryButtonClicked()
+        }
+    }
+
     private fun requestNotificationsPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            // Implicitly granted below API 33; nothing to request.
             refreshPermissions()
             return
         }
@@ -173,13 +335,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Battery row. Two different system screens depending on what is wrong:
-     *  - "Restricted" battery usage can only be changed on the app's details page,
-     *    so explain and go there;
-     *  - otherwise open the one-tap "always run in background" dialog. A few
-     *    devices lack it, so fall back to the system exemption list.
-     */
     private fun onBatteryButtonClicked() {
         if (Permissions.isBackgroundRestricted(this)) {
             toast(R.string.msg_battery_restricted)
@@ -195,7 +350,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Some settings deep-links are unavailable on certain devices/ROMs. */
     private fun openSettings(intent: Intent) {
         try {
             startActivity(intent)
@@ -206,150 +360,279 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isGranted(key: PermissionKey): Boolean = when (key) {
+        PermissionKey.OVERLAY -> Permissions.canDrawOverlays(this)
+        PermissionKey.DND -> Permissions.hasDndAccess(this)
+        PermissionKey.NOTIFICATIONS -> Permissions.hasPostNotifications(this)
+        PermissionKey.EXACT_ALARM -> Permissions.canScheduleExactAlarms(this)
+        PermissionKey.BATTERY -> Permissions.hasUnrestrictedBattery(this)
+    }
+
+    private fun hasRequiredPermissions(): Boolean =
+        Permissions.canDrawOverlays(this) && Permissions.hasDndAccess(this)
+
     // endregion
 
     // region UI refresh
 
     private fun refreshStatus() {
         val enabled = prefs.monitoringEnabled
-        val permsReady = Permissions.canDrawOverlays(this) && Permissions.hasDndAccess(this)
-        // "wanted" = intent on AND able to function; "running" additionally means
-        // the service is alive right now (Android can kill it underneath us, and
-        // the pref would never know); "pending" = intent on but perms missing
-        // (auto-starts once granted); otherwise explicitly off.
+        val permsReady = hasRequiredPermissions()
         val wanted = enabled && permsReady
         val running = wanted && MonitorService.isRunning
 
-        val statusRes = when {
-            running -> R.string.status_monitoring_on
-            wanted -> R.string.status_monitoring_starting
-            enabled -> R.string.status_monitoring_pending
-            else -> R.string.status_monitoring_off
-        }
-        binding.statusMonitoring.text = getString(statusRes)
-        binding.statusMonitoring.setTextColor(
-            resolveColor(
-                if (running) com.google.android.material.R.attr.colorPrimary
-                else com.google.android.material.R.attr.colorOnSurfaceVariant
-            )
-        )
-
-        // Show Stop while wanted and Start while off. In the pending state the
-        // permission rows below own the next action, so hide the button to avoid
-        // a misleading "Start"/"Stop" affordance that can't do anything yet.
-        if (enabled && !permsReady) {
-            binding.btnStartStop.visibility = View.GONE
-        } else {
-            binding.btnStartStop.visibility = View.VISIBLE
-            binding.btnStartStop.text =
-                getString(if (wanted) R.string.action_stop else R.string.action_start)
-            binding.btnStartStop.setIconResource(
-                if (wanted) R.drawable.main_ic_stop else R.drawable.main_ic_play
-            )
+        when {
+            !permsReady -> {
+                applyStatusPill(
+                    R.string.status_monitoring_setup,
+                    R.color.warn_pill_bg,
+                    R.color.warn_dot,
+                    R.color.warn_text
+                )
+                binding.switchMonitoring.visibility = View.GONE
+            }
+            running -> {
+                applyStatusPill(
+                    R.string.status_monitoring_on,
+                    R.color.status_ok_bg,
+                    R.color.status_ok_dot,
+                    R.color.status_ok_text
+                )
+                setMonitoringSwitchVisible(checked = true)
+            }
+            wanted -> {
+                applyStatusPill(
+                    R.string.status_monitoring_starting,
+                    R.color.status_off_bg,
+                    R.color.status_off_dot,
+                    R.color.status_off_text
+                )
+                setMonitoringSwitchVisible(checked = true)
+            }
+            else -> {
+                applyStatusPill(
+                    R.string.status_monitoring_off,
+                    R.color.status_off_bg,
+                    R.color.status_off_dot,
+                    R.color.status_off_text
+                )
+                setMonitoringSwitchVisible(checked = false)
+            }
         }
 
         val endAt = prefs.timerEndAtMillis
         val remaining = endAt - System.currentTimeMillis()
         val timerActive = endAt > 0L && remaining > 0L
+
         if (timerActive) {
-            binding.statusTimer.text =
-                getString(R.string.status_timer_format, formatRemaining(remaining))
+            binding.timerBlock.visibility = View.VISIBLE
+            binding.statusTimer.text = formatRemaining(remaining)
             binding.statusTimerUntil.text =
                 getString(R.string.status_timer_until_format, formatClock(endAt, remaining))
-            binding.statusTimerUntil.visibility = View.VISIBLE
-        } else {
-            binding.statusTimer.text = getString(R.string.status_timer_none)
-            binding.statusTimerUntil.visibility = View.GONE
-        }
-        // The Restore sound / Stop timer controls only make sense with a live timer.
-        binding.timerActionsRow.visibility = if (timerActive) View.VISIBLE else View.GONE
 
-        renderLastKill()
+            val totalDurationMs = prefs.timerDurationMillis
+            if (totalDurationMs > 0L) {
+                binding.timerProgress.visibility = View.VISIBLE
+                binding.timerProgress.progress =
+                    computeTimerProgressPermille(remaining, totalDurationMs)
+            } else {
+                // Never invent a fake bar when the original duration is unknown.
+                binding.timerProgress.visibility = View.GONE
+            }
+        } else {
+            binding.timerBlock.visibility = View.GONE
+        }
+
+        when {
+            !permsReady -> {
+                binding.statusIdle.setText(R.string.status_monitoring_pending)
+                binding.statusIdle.visibility = View.VISIBLE
+            }
+            wanted && !timerActive -> {
+                binding.statusIdle.setText(R.string.status_timer_none)
+                binding.statusIdle.visibility = View.VISIBLE
+            }
+            else -> binding.statusIdle.visibility = View.GONE
+        }
+
+        renderLastKill(running)
     }
 
-    /**
-     * Shows why the monitoring process last died, once Android has killed it at
-     * least once. Deliberately kept visible after a successful restart: the whole
-     * point is that "it stopped again" becomes a readable line instead of a guess.
-     */
-    private fun renderLastKill() {
+    private fun applyStatusPill(
+        @StringRes textRes: Int,
+        @ColorRes bgColorRes: Int,
+        @ColorRes dotColorRes: Int,
+        @ColorRes textColorRes: Int
+    ) {
+        binding.statusMonitoring.setText(textRes)
+        binding.statusMonitoring.setTextColor(color(textColorRes))
+        binding.statusPill.backgroundTintList = ColorStateList.valueOf(color(bgColorRes))
+        binding.statusDot.backgroundTintList = ColorStateList.valueOf(color(dotColorRes))
+    }
+
+    private fun setMonitoringSwitchVisible(checked: Boolean) {
+        binding.switchMonitoring.visibility = View.VISIBLE
+        if (binding.switchMonitoring.isChecked != checked) {
+            updatingUi = true
+            binding.switchMonitoring.isChecked = checked
+            updatingUi = false
+        }
+    }
+
+    private fun renderLastKill(running: Boolean) {
         val cause = prefs.lastKillCause?.let { name ->
             runCatching { KillCause.valueOf(name) }.getOrNull()
         }
-        if (cause == null) {
-            binding.statusLastStop.visibility = View.GONE
+        val killedAt = prefs.lastKillAt
+        if (cause == null || killedAt <= 0L || killedAt == prefs.dismissedKillAt) {
+            binding.cardKillNotice.visibility = View.GONE
             return
         }
-        val at = prefs.lastKillAt
-        val line = getString(
-            R.string.status_last_kill_format,
-            getString(killCauseRes(cause)),
-            formatClock(at, System.currentTimeMillis() - at)
+
+        binding.txtKillTitle.setText(killNoticeTitleRes(cause))
+        val formattedTime = formatClock(killedAt, System.currentTimeMillis() - killedAt)
+        binding.txtKillTime.text = getString(
+            if (running) R.string.kill_notice_time_running else R.string.kill_notice_time_only,
+            formattedTime
         )
-        val detail = prefs.lastKillDescription?.takeIf { it.isNotBlank() }
-        binding.statusLastStop.text = if (detail != null) {
-            line + "\n" + getString(R.string.status_last_kill_detail_format, detail)
-        } else {
-            line
-        }
-        binding.statusLastStop.visibility = View.VISIBLE
+        binding.btnKillAction.visibility =
+            if (!Permissions.hasUnrestrictedBattery(this)) View.VISIBLE else View.GONE
+        binding.cardKillNotice.visibility = View.VISIBLE
     }
 
     @StringRes
-    private fun killCauseRes(cause: KillCause): Int = when (cause) {
-        KillCause.USER -> R.string.kill_cause_user
-        KillCause.UPDATED -> R.string.kill_cause_updated
-        KillCause.MEMORY -> R.string.kill_cause_memory
-        KillCause.BATTERY -> R.string.kill_cause_battery
-        KillCause.CRASH -> R.string.kill_cause_crash
-        KillCause.SYSTEM -> R.string.kill_cause_system
-        KillCause.RESTART_REFUSED -> R.string.kill_cause_restart_refused
-        KillCause.UNKNOWN -> R.string.kill_cause_unknown
+    private fun killNoticeTitleRes(cause: KillCause): Int = when (cause) {
+        KillCause.BATTERY -> R.string.kill_notice_title_battery
+        KillCause.USER -> R.string.kill_notice_title_user
+        KillCause.UPDATED -> R.string.kill_notice_title_updated
+        KillCause.MEMORY -> R.string.kill_notice_title_memory
+        KillCause.CRASH -> R.string.kill_notice_title_crash
+        KillCause.SYSTEM -> R.string.kill_notice_title_system
+        KillCause.RESTART_REFUSED -> R.string.kill_notice_title_restart_refused
+        KillCause.UNKNOWN -> R.string.kill_notice_title_unknown
     }
 
     private fun refreshPermissions() {
-        bindPermissionRow(
-            Permissions.canDrawOverlays(this),
-            binding.permOverlayStatus,
-            binding.permOverlayButton
+        val states = PermissionKey.entries.associateWith { isGranted(it) }
+        val permsReady = states[PermissionKey.OVERLAY] == true && states[PermissionKey.DND] == true
+
+        binding.cardPermissionsSetup.visibility = if (permsReady) View.GONE else View.VISIBLE
+        binding.cardPermissionsAccordion.visibility = if (permsReady) View.VISIBLE else View.GONE
+
+        if (!permsReady) {
+            bindPermissionRow(
+                binding.setupOverlayRow,
+                PermissionKey.OVERLAY,
+                granted = states[PermissionKey.OVERLAY] == true,
+                showDescription = true,
+                accentButton = true
+            )
+            bindPermissionRow(
+                binding.setupDndRow,
+                PermissionKey.DND,
+                granted = states[PermissionKey.DND] == true,
+                showDescription = true,
+                accentButton = true
+            )
+            bindPermissionRow(
+                binding.setupNotificationsRow,
+                PermissionKey.NOTIFICATIONS,
+                granted = states[PermissionKey.NOTIFICATIONS] == true,
+                showDescription = true,
+                accentButton = false
+            )
+            bindPermissionRow(
+                binding.setupExactAlarmRow,
+                PermissionKey.EXACT_ALARM,
+                granted = states[PermissionKey.EXACT_ALARM] == true,
+                showDescription = true,
+                accentButton = false
+            )
+            bindPermissionRow(
+                binding.setupBatteryRow,
+                PermissionKey.BATTERY,
+                granted = states[PermissionKey.BATTERY] == true,
+                showDescription = true,
+                accentButton = false
+            )
+            return
+        }
+
+        val total = PermissionKey.entries.size
+        val grantedCount = states.values.count { it }
+        val allGranted = grantedCount == total
+        binding.imgPermissionsHeaderIcon.setImageResource(
+            if (allGranted) R.drawable.ic_check_circle else R.drawable.ic_warn_circle
         )
-        bindPermissionRow(
-            Permissions.hasDndAccess(this),
-            binding.permDndStatus,
-            binding.permDndButton
+        binding.imgPermissionsHeaderIcon.imageTintList = ColorStateList.valueOf(
+            color(if (allGranted) R.color.status_ok_icon else R.color.warn_text)
         )
-        bindPermissionRow(
-            Permissions.hasPostNotifications(this),
-            binding.permNotificationsStatus,
-            binding.permNotificationsButton
-        )
-        bindPermissionRow(
-            Permissions.canScheduleExactAlarms(this),
-            binding.permExactAlarmStatus,
-            binding.permExactAlarmButton
-        )
-        bindPermissionRow(
-            Permissions.hasUnrestrictedBattery(this),
-            binding.permBatteryStatus,
-            binding.permBatteryButton
-        )
+        binding.txtPermissionsSummary.text = if (allGranted) {
+            getString(R.string.perm_summary_all_format, total)
+        } else {
+            getString(R.string.perm_summary_partial_format, grantedCount, total)
+        }
+
+        val orderedKeys = PermissionKey.entries.sortedBy { if (states[it] == true) 1 else 0 }
+        if (orderedKeys != lastAccordionOrder) {
+            val container = binding.permissionsListContainer
+            container.removeAllViews()
+            orderedKeys.forEachIndexed { index, key ->
+                container.addView(accordionDividers[index])
+                container.addView(accordionRows.getValue(key).root)
+            }
+            lastAccordionOrder = orderedKeys
+        }
+
+        orderedKeys.forEach { key ->
+            val granted = states[key] == true
+            bindPermissionRow(
+                accordionRows.getValue(key),
+                key,
+                granted = granted,
+                showDescription = !granted,
+                accentButton = false
+            )
+        }
     }
 
     private fun bindPermissionRow(
+        row: ItemPermissionRowBinding,
+        key: PermissionKey,
         granted: Boolean,
-        statusChip: TextView,
-        grantButton: MaterialButton
+        showDescription: Boolean,
+        accentButton: Boolean
     ) {
-        statusChip.setText(if (granted) R.string.perm_status_granted else R.string.perm_status_needed)
-        val backgroundAttr =
-            if (granted) com.google.android.material.R.attr.colorPrimaryContainer
-            else com.google.android.material.R.attr.colorErrorContainer
-        val foregroundAttr =
-            if (granted) com.google.android.material.R.attr.colorOnPrimaryContainer
-            else com.google.android.material.R.attr.colorOnErrorContainer
-        statusChip.backgroundTintList = ColorStateList.valueOf(resolveColor(backgroundAttr))
-        statusChip.setTextColor(resolveColor(foregroundAttr))
-        grantButton.visibility = if (granted) View.GONE else View.VISIBLE
+        row.permRowTitle.setText(key.titleRes)
+        row.permRowDesc.setText(key.descRes)
+        row.permRowDesc.visibility = if (showDescription) View.VISIBLE else View.GONE
+
+        row.permRowButton.visibility = if (granted) View.GONE else View.VISIBLE
+        row.permRowCheck.visibility = if (granted) View.VISIBLE else View.GONE
+
+        if (!granted) {
+            val strokeColor =
+                color(if (accentButton) R.color.brand_primary_border else R.color.outline_border)
+            val textColor =
+                color(if (accentButton) R.color.brand_primary_text else R.color.outline_text)
+            row.permRowButton.strokeColor = ColorStateList.valueOf(strokeColor)
+            row.permRowButton.setTextColor(textColor)
+            row.permRowButton.setOnClickListener { onPermissionAction(key) }
+        }
+    }
+
+    private fun updateAccordionVisibility(animateChevron: Boolean) {
+        binding.permissionsListContainer.visibility =
+            if (permissionsExpanded) View.VISIBLE else View.GONE
+        val targetRotation = if (permissionsExpanded) 180f else 0f
+        if (animateChevron) {
+            binding.imgPermissionsChevron.animate()
+                .rotation(targetRotation)
+                .setDuration(CHEVRON_ANIM_MS)
+                .start()
+        } else {
+            binding.imgPermissionsChevron.rotation = targetRotation
+        }
     }
 
     // endregion
@@ -386,16 +669,7 @@ class MainActivity : AppCompatActivity() {
         return format.format(Date(at))
     }
 
-    @ColorInt
-    private fun resolveColor(@AttrRes attr: Int): Int {
-        val value = TypedValue()
-        theme.resolveAttribute(attr, value, true)
-        return if (value.resourceId != 0) {
-            ContextCompat.getColor(this, value.resourceId)
-        } else {
-            value.data
-        }
-    }
+    private fun color(@ColorRes resId: Int): Int = ContextCompat.getColor(this, resId)
 
     private fun toast(@StringRes resId: Int) {
         Toast.makeText(this, resId, Toast.LENGTH_SHORT).show()
@@ -406,5 +680,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val TICK_INTERVAL_MS = 1_000L
         private const val DAY_MS = 86_400_000L
+        private const val CHEVRON_ANIM_MS = 160L
     }
 }

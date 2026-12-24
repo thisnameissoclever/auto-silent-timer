@@ -17,3 +17,7 @@ The app runs entirely on the device. It has no internet permission, accounts, an
 3. Run `npm run build-release-aab` to build the signed Android App Bundle required by Google Play.
 
 Release builds require the signing configuration described in `keystore.properties.example`. The Play publishing checklist and exact Console values are in [docs/google-play-publishing.md](docs/google-play-publishing.md).
+
+## Device Testing
+
+Run `npm run devices` before emulator or device work to check the shared reservation registry used with STFUAI-Podcasts-Mobile. Run `npm run devices:adb` to list raw ADB transports, and run `npm run test:devices` to test the reservation CLI and hooks. See [docs/device-testing.md](docs/device-testing.md) for the full reservation, personal-phone protection, and shutdown-before-release procedure.

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Inspect Shared Test Hardware"
+  short_description: "Check, reserve, and release shared emulator ownership"
+  default_prompt: "Use $devices to check shared test hardware and its recorded owner."
+policy:
+  allow_implicit_invocation: true

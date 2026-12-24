@@ -14,7 +14,8 @@ Auto Silent Timer stores only the following settings locally on the user's devic
 
 1. Whether silent-mode monitoring is enabled.
 2. The user's most recently selected timer duration and time unit.
-3. The end time of an active silent-mode timer.
+3. The duration and end time of an active silent-mode timer.
+4. Prompt preferences, including whether to prompt only while the screen is on, whether to skip Wi-Fi routine transitions, and the prompt auto-dismiss timeout.
 
 This information remains on the device and is used only to provide the app's timer and ringer-restoration features. Uninstalling the app removes this locally stored app data, subject to the device's Android backup and restore settings.
 
@@ -28,6 +29,7 @@ Auto Silent Timer requests Android permissions only to provide its core features
 4. Exact alarms: restores sound at the time selected by the user, including while the device is idle.
 5. Foreground service: continuously monitors user-initiated ringer-mode changes while the feature is enabled.
 6. Start after reboot: resumes monitoring and restores any timer that was active before the device restarted.
+7. Network state: checks only Wi-Fi connect and disconnect timing so the default-on Skip Wi-Fi routines filter can ignore automated silent-mode changes. It does not read network names, location, or network traffic, and transmits no data off the device.
 
 These permissions do not cause personal information to be transmitted off the device.
 

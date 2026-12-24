@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|shell_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/require-device-ownership.mjs",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/remind-device-ownership-on-stop.mjs",
+            "timeout": 15,
+            "statusMessage": "Checking held test hardware"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/hooks/release-device-ownership-on-end.mjs",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

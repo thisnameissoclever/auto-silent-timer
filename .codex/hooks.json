@@ -1,0 +1,42 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|shell_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/hooks/require-device-ownership.mjs\"",
+            "timeout": 15,
+            "commandWindows": "powershell -NoProfile -Command '$root = git rev-parse --show-toplevel; node (Join-Path $root \"scripts/hooks/require-device-ownership.mjs\")'"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/hooks/remind-device-ownership-on-stop.mjs\"",
+            "timeout": 15,
+            "statusMessage": "Checking held test hardware",
+            "commandWindows": "powershell -NoProfile -Command '$root = git rev-parse --show-toplevel; node (Join-Path $root \"scripts/hooks/remind-device-ownership-on-stop.mjs\")'"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/hooks/release-device-ownership-on-end.mjs\"",
+            "timeout": 15,
+            "commandWindows": "powershell -NoProfile -Command '$root = git rev-parse --show-toplevel; node (Join-Path $root \"scripts/hooks/release-device-ownership-on-end.mjs\")'"
+          }
+        ]
+      }
+    ]
+  }
+}

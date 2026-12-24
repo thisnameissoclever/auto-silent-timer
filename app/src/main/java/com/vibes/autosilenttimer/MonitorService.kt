@@ -8,10 +8,16 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -46,6 +52,15 @@ class MonitorService : Service() {
     private var overlay: OverlayController? = null
     private var ringerReceiver: BroadcastReceiver? = null
     private var dndReceiver: BroadcastReceiver? = null
+    private var connectivityManager: ConnectivityManager? = null
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+
+    // Main-thread-only Wi-Fi state used to ignore the initial callback for a
+    // network that was already connected when the service started.
+    private var initialWifiNetwork: Network? = null
+    private var seenInitialWifi: Boolean = false
+    private val activeWifiNetworks = mutableSetOf<Network>()
+    private var lastSilenceEventAt: Long = 0L
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -103,7 +118,123 @@ class MonitorService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
+        registerWifiCallback()
         isRunning = true
+    }
+
+    /**
+     * Subscribes to Wi-Fi availability transitions for routine correlation.
+     *
+     * ConnectivityManager immediately replays `onAvailable` for an already
+     * connected Wi-Fi network, which would otherwise look like a fresh arrival
+     * right at service startup. Snapshot the active network only if it carries
+     * [NetworkCapabilities.TRANSPORT_WIFI]; when there is no active Wi-Fi at
+     * startup, mark the seed already consumed so the next connect counts as real.
+     * All mutations hop onto [handler] and guard against a stale callback after
+     * [onDestroy].
+     */
+    private fun registerWifiCallback() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        connectivityManager = cm
+
+        val active = try {
+            cm.activeNetwork
+        } catch (e: SecurityException) {
+            null
+        } catch (e: RuntimeException) {
+            null
+        }
+        val activeCaps = if (active != null) {
+            try {
+                cm.getNetworkCapabilities(active)
+            } catch (e: SecurityException) {
+                null
+            } catch (e: RuntimeException) {
+                null
+            }
+        } else {
+            null
+        }
+        if (active != null && activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+            initialWifiNetwork = active
+            seenInitialWifi = false
+        } else {
+            initialWifiNetwork = null
+            seenInitialWifi = true
+        }
+
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val atMs = SystemClock.elapsedRealtime()
+                val cb = this
+                handler.post {
+                    if (wifiCallback !== cb) return@post
+                    if (!seenInitialWifi) {
+                        seenInitialWifi = true
+                        if (network == initialWifiNetwork) {
+                            activeWifiNetworks.add(network)
+                            return@post
+                        }
+                    }
+                    if (!activeWifiNetworks.add(network)) return@post
+                    RingerController.noteWifiTransition(atMs)
+                    onWifiTransition(atMs)
+                }
+            }
+
+            override fun onLost(network: Network) {
+                val atMs = SystemClock.elapsedRealtime()
+                val cb = this
+                handler.post {
+                    if (wifiCallback !== cb) return@post
+                    val removed = activeWifiNetworks.remove(network)
+                    val lostInitialBeforeAvailable = if (!seenInitialWifi && network == initialWifiNetwork) {
+                        seenInitialWifi = true
+                        true
+                    } else {
+                        false
+                    }
+                    if (removed || lostInitialBeforeAvailable) {
+                        RingerController.noteWifiTransition(atMs)
+                        onWifiTransition(atMs)
+                    }
+                }
+            }
+        }
+        try {
+            cm.registerNetworkCallback(request, callback)
+            wifiCallback = callback
+        } catch (e: SecurityException) {
+            // Some OEM policies restrict network callbacks; keep monitoring without Wi-Fi hints.
+            wifiCallback = null
+            connectivityManager = null
+        } catch (e: RuntimeException) {
+            // Defend against OEM-specific callback limits (e.g. TooManyRequestsException).
+            wifiCallback = null
+            connectivityManager = null
+        }
+    }
+
+    private fun unregisterWifiCallback() {
+        val cm = connectivityManager
+        val callback = wifiCallback
+        wifiCallback = null
+        connectivityManager = null
+        initialWifiNetwork = null
+        seenInitialWifi = false
+        activeWifiNetworks.clear()
+        if (cm != null && callback != null) {
+            try {
+                cm.unregisterNetworkCallback(callback)
+            } catch (e: IllegalArgumentException) {
+                // Callback was not registered; ignore.
+            } catch (e: RuntimeException) {
+                // Avoid crashing teardown on OEM connectivity-service quirks.
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -147,7 +278,7 @@ class MonitorService : Service() {
      * Re-arms the restore alarm for a timer still pending in [Prefs].
      *
      * `AlarmManager` alarms do not survive a reboot, but [Prefs.timerEndAtMillis]
-     * does — so without this a timer active before a reboot would be silently
+     * does - so without this a timer active before a reboot would be silently
      * lost and the ringer never restored. Re-scheduling on every (re)start of the
      * service covers boot, sticky redelivery and auto-start; it is idempotent
      * because [AlarmScheduler.schedule] replaces any identical pending alarm. An
@@ -165,10 +296,21 @@ class MonitorService : Service() {
         if (RingerController.shouldIgnore()) return
         when (RingerController.currentMode(this)) {
             AudioManager.RINGER_MODE_VIBRATE,
-            AudioManager.RINGER_MODE_SILENT -> scheduleSilencePrompt()
+            AudioManager.RINGER_MODE_SILENT -> {
+                val now = SystemClock.elapsedRealtime()
+                val screenOn = isScreenInteractive()
+                if (Prefs(this).onlyPromptWhenScreenOn && !screenOn) {
+                    lastSilenceEventAt = 0L
+                    cancelPendingPrompt()
+                    return
+                }
+                lastSilenceEventAt = now
+                scheduleSilencePrompt(now, screenOn)
+            }
 
             AudioManager.RINGER_MODE_NORMAL -> {
                 // User manually returned to normal: drop any pending timer/overlay.
+                lastSilenceEventAt = 0L
                 cancelPendingPrompt()
                 AlarmScheduler.cancel(this)
                 Prefs(this).clearTimer()
@@ -178,23 +320,34 @@ class MonitorService : Service() {
         }
     }
 
+    private fun isScreenInteractive(): Boolean {
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return powerManager.isInteractive
+    }
+
     /**
-     * Shows the silent-mode prompt unless the silence was caused by Do Not Disturb
-     * or Bedtime mode.
+     * Shows the silent-mode prompt unless the silence was caused by a screen-off
+     * event, Do Not Disturb or Bedtime mode, or a nearby Wi-Fi transition.
      *
-     * `RINGER_MODE_CHANGED` and `ACTION_INTERRUPTION_FILTER_CHANGED` are delivered
-     * from independent paths with no guaranteed ordering, so the decision cannot
-     * be made synchronously here. The prompt is deferred briefly to give the DND
-     * broadcast time to land; if a DND transition occurred around this ringer
-     * change *and* DND is still in effect, the silence was DND-driven and no
-     * prompt is shown. Requiring a recent transition (not merely "DND is on")
-     * means a manual silence still prompts under an always-on DND schedule.
+     * `RINGER_MODE_CHANGED`, `ACTION_INTERRUPTION_FILTER_CHANGED`, and Wi-Fi
+     * callbacks are delivered from independent paths with no guaranteed ordering,
+     * so the prompt is deferred briefly to let companion events land.
      */
-    private fun scheduleSilencePrompt() {
+    private fun scheduleSilencePrompt(eventAt: Long, screenOnAtChange: Boolean) {
         cancelPendingPrompt()
         val runnable = Runnable {
             pendingPrompt = null
-            if (RingerController.dndChangedRecently() && RingerController.isDndActive(this)) return@Runnable
+            val prefs = Prefs(this)
+            val reason = evaluatePromptSuppression(
+                onlyWhenScreenOn = prefs.onlyPromptWhenScreenOn,
+                screenInteractiveAtChange = screenOnAtChange,
+                dndChangedRecently = RingerController.dndChangedRecently(),
+                dndActive = RingerController.isDndActive(this),
+                skipWifiRoutines = prefs.skipWifiRoutines,
+                ringerChangedAtMs = eventAt,
+                lastWifiTransitionAtMs = RingerController.lastWifiTransitionMillis()
+            )
+            if (reason != PromptSuppressionReason.NONE) return@Runnable
             // The user may have flipped back to normal during the delay.
             if (RingerController.currentMode(this) == AudioManager.RINGER_MODE_NORMAL) return@Runnable
             // User silenced the phone: prompt (replacing-the-timer happens on OK).
@@ -210,11 +363,31 @@ class MonitorService : Service() {
     }
 
     /**
+     * Retracts a pending or still-undecided prompt when a Wi-Fi connect or
+     * disconnect arrives within [WIFI_CORRELATION_WINDOW_MS] of the silence event.
+     * Once the user commits a timer, Wi-Fi transitions never cancel it.
+     */
+    private fun onWifiTransition(atMs: Long) {
+        val prefs = Prefs(this)
+        if (!shouldRetractPromptForWifi(
+                skipWifiRoutines = prefs.skipWifiRoutines,
+                hasCommittedTimer = prefs.timerEndAtMillis > 0L,
+                lastSilenceAtMs = lastSilenceEventAt,
+                wifiTransitionAtMs = atMs
+            )
+        ) {
+            return
+        }
+        cancelPendingPrompt()
+        overlay?.let { if (it.isShowing) it.dismiss() }
+    }
+
+    /**
      * Reacts to a DND/Bedtime interruption-filter change.
      *
      * [scheduleSilencePrompt] only waits [PROMPT_DELAY_MS] for this broadcast, but
      * the two broadcasts have no guaranteed ordering and the filter change can land
-     * later than that — by which point the prompt may already be showing for what
+     * later than that - by which point the prompt may already be showing for what
      * is really a DND-driven silence. So if DND is now active and the user has not
      * yet committed a timer, retract the still-undecided prompt (and drop any prompt
      * still pending). Runs on the main thread, so touching the overlay is safe.
@@ -227,8 +400,10 @@ class MonitorService : Service() {
     }
 
     private fun onOverlayOk(durationMillis: Long) {
+        val prefs = Prefs(this)
         val end = System.currentTimeMillis() + durationMillis
-        Prefs(this).timerEndAtMillis = end
+        prefs.timerEndAtMillis = end
+        prefs.timerDurationMillis = durationMillis
         AlarmScheduler.schedule(this, end)
         NotificationHelper.updateMonitorNotification(this)
         overlay?.dismiss()
@@ -241,6 +416,7 @@ class MonitorService : Service() {
 
     override fun onDestroy() {
         cancelPendingPrompt()
+        unregisterWifiCallback()
         listOfNotNull(ringerReceiver, dndReceiver).forEach {
             try {
                 unregisterReceiver(it)

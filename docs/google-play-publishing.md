@@ -217,6 +217,7 @@ Use these values if Console or a reviewer asks why each permission is necessary:
 5. Foreground service (`FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_SPECIAL_USE`): `Keeps user-enabled ringer-mode monitoring active and visible through an ongoing notification.`
 6. Start after reboot (`RECEIVE_BOOT_COMPLETED`): `Resumes monitoring after restart and re-registers an active timer because Android alarms do not survive a device reboot.`
 7. Battery optimization exemption (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`): `Opens the system dialog that lets the user exempt the app from battery optimization. The app's core function is a foreground service that must be alive at the moment the user switches the ringer; without the exemption, Android and manufacturer battery managers stop that service after a period of inactivity and the timer prompt never appears. The user can decline; monitoring still runs, with reduced reliability, and the app never re-prompts on its own.`
+8. Network state (`ACCESS_NETWORK_STATE`): `Install-time permission used only to observe Wi-Fi connect and disconnect timing for the default-on Skip Wi-Fi routines filter. The app does not read network names, location, or network traffic, and has no INTERNET permission.`
 
 Play's policy allows this permission only when an app's core functionality is adversely affected without it. That is the case here: the whole app is the background monitor. Do not add any other use of the exemption.
 
