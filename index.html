@@ -208,7 +208,7 @@
       <div>
         <h1>Auto Silent Timer</h1>
         <p class="subtitle">Privacy Policy</p>
-        <span class="effective-date">Effective July 14, 2026</span>
+        <span class="effective-date">Effective December 24, 2026</span>
       </div>
     </div>
   </header>
@@ -232,9 +232,11 @@
       <h2 id="device-data">Information Stored On Your Device</h2>
       <p>The app stores a small amount of operational state locally, including:</p>
       <ul>
-        <li>Whether background monitoring is enabled.</li>
+        <li>Whether silent-mode monitoring is enabled.</li>
         <li>Your most recently selected timer duration and time unit.</li>
-        <li>The scheduled end time of an active restore timer.</li>
+        <li>The duration and end time of an active silent-mode timer.</li>
+        <li>Prompt preferences, including whether to prompt only while the screen is on, whether to skip Wi-Fi routine transitions, and the prompt auto-dismiss timeout.</li>
+        <li>Local monitoring-service status and last stop reason, used only to explain on screen why background monitoring stopped.</li>
       </ul>
       <p>This information is used only to provide the app's timer and ringer-restoration features. It is not transmitted off your device. Uninstalling the app removes this locally stored app data, subject to your device's Android backup and restore settings.</p>
     </section>
@@ -249,6 +251,7 @@
         <li><strong>Exact alarms:</strong> Restores sound at the time you select, including while the device is idle.</li>
         <li><strong>Foreground service:</strong> Continuously monitors user-initiated ringer-mode changes while the feature is enabled.</li>
         <li><strong>Start after reboot:</strong> Resumes monitoring and restores any timer that was active before the device restarted.</li>
+        <li><strong>Network state:</strong> Checks only Wi-Fi connect and disconnect timing so the default-on Skip Wi-Fi routines filter can ignore automated silent-mode changes. It does not read network names, location, or network traffic, and transmits no data off your device.</li>
       </ul>
       <p>These permissions do not cause personal information to be transmitted off your device.</p>
     </section>
