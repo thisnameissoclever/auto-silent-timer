@@ -50,6 +50,17 @@ object RingerController {
     private var lastDndTransitionAt: Long = 0L
 
     /**
+     * [SystemClock.elapsedRealtime] of the last real Wi-Fi connect or disconnect
+     * transition, or 0 if none has been seen since the service started watching.
+     *
+     * Recorded alongside DND transitions so [MonitorService] can correlate ringer
+     * changes with arrival/departure automations without storing any SSID or
+     * location data.
+     */
+    @Volatile
+    private var lastWifiTransitionAt: Long = 0L
+
+    /**
      * Sets the ringer [mode], first opening a suppression window so the ensuing
      * `RINGER_MODE_CHANGED` broadcast is recognised as self-initiated and
      * ignored. Setting NORMAL/SILENT can throw [SecurityException] when the app
@@ -79,6 +90,17 @@ object RingerController {
     fun noteDndFilterChanged() {
         lastDndTransitionAt = SystemClock.elapsedRealtime()
     }
+
+    /**
+     * Records a real Wi-Fi connect or disconnect timestamp (monotonic
+     * [SystemClock.elapsedRealtime] basis) for correlation with ringer changes.
+     */
+    fun noteWifiTransition(atMs: Long = SystemClock.elapsedRealtime()) {
+        lastWifiTransitionAt = atMs
+    }
+
+    /** Returns the monotonic timestamp of the last recorded Wi-Fi transition, or 0L. */
+    fun lastWifiTransitionMillis(): Long = lastWifiTransitionAt
 
     /**
      * True if a DND interruption-filter change landed within

@@ -220,6 +220,8 @@ Use these values if Console or a reviewer asks why each permission is necessary:
 
 Play's policy allows this permission only when an app's core functionality is adversely affected without it. That is the case here: the whole app is the background monitor. Do not add any other use of the exemption.
 
+8. Network state (`ACCESS_NETWORK_STATE`): `Install-time permission used only to observe Wi-Fi connect and disconnect timing for the default-on Skip Wi-Fi routines filter. The app does not read network names, location, or network traffic, and has no INTERNET permission.`
+
 ## 17. Countries, Pricing, And Distribution
 
 1. Open **Monetize with Play > Pricing and distribution** or the current equivalent.

@@ -3,6 +3,7 @@
      The WindowManager scrim (FLAG_DIM_BEHIND) supplies the dim. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/overlay_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -19,9 +20,11 @@
         android:layout_margin="24dp"
         android:clickable="true"
         android:focusable="true"
-        app:cardBackgroundColor="?attr/colorSurface"
-        app:cardCornerRadius="24dp"
-        app:cardElevation="12dp">
+        app:cardBackgroundColor="@color/modal_bg"
+        app:cardCornerRadius="26dp"
+        app:cardElevation="12dp"
+        app:strokeColor="@color/modal_border"
+        app:strokeWidth="1dp">
 
         <ScrollView
             android:layout_width="match_parent"
@@ -32,58 +35,255 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="24dp">
+                android:padding="20dp">
 
-                <TextView
-                    android:id="@+id/title"
+                <!-- Header -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/prompt_title"
-                    android:textAppearance="?attr/textAppearanceHeadlineSmall"
-                    android:textColor="?attr/colorOnSurface" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/message"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/prompt_message"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
+                    <FrameLayout
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_modal_icon_slot">
 
+                        <androidx.appcompat.widget.AppCompatImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_bell_off"
+                            app:tint="@color/brand_primary_text" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/title"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:letterSpacing="-0.01"
+                            android:text="@string/prompt_title"
+                            android:textColor="@color/text_primary"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/txtResumeTime"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:text="@string/prompt_choose_duration"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
+                            tools:text="Sound resumes at 6:34 PM" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Quick presets 3x2 grid -->
                 <TextView
                     android:id="@+id/presets_label"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
+                    android:layout_marginTop="18dp"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/prompt_presets_label"
-                    android:textAppearance="?attr/textAppearanceTitleSmall"
-                    android:textColor="?attr/colorOnSurface" />
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12.5sp" />
 
-                <!-- Chips wrap across rows so the preset list stays inside the card. -->
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/presets_group"
+                <LinearLayout
+                    android:id="@+id/presets_grid"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    app:chipSpacingHorizontal="8dp"
-                    app:chipSpacingVertical="4dp"
-                    app:selectionRequired="false"
-                    app:singleLine="false"
-                    app:singleSelection="true" />
+                    android:orientation="vertical">
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_0"
+                            style="@style/Widget.Material3.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="0dp"
+                            android:singleLine="true"
+                            android:textAllCaps="false"
+                            android:textColor="@color/tile_text"
+                            android:textSize="13.5sp"
+                            app:backgroundTint="@color/tile_bg"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/tile_border"
+                            app:strokeWidth="1dp"
+                            tools:text="15 min" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_1"
+                            style="@style/Widget.Material3.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="0dp"
+                            android:singleLine="true"
+                            android:textAllCaps="false"
+                            android:textColor="@color/tile_text"
+                            android:textSize="13.5sp"
+                            app:backgroundTint="@color/tile_bg"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/tile_border"
+                            app:strokeWidth="1dp"
+                            tools:text="30 min" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_2"
+                            style="@style/Widget.Material3.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="0dp"
+                            android:singleLine="true"
+                            android:textAllCaps="false"
+                            android:textColor="@color/tile_text"
+                            android:textSize="13.5sp"
+                            app:backgroundTint="@color/tile_bg"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/tile_border"
+                            app:strokeWidth="1dp"
+                            tools:text="1 hr" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_3"
+                            style="@style/Widget.Material3.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="0dp"
+                            android:singleLine="true"
+                            android:textAllCaps="false"
+                            android:textColor="@color/tile_text"
+                            android:textSize="13.5sp"
+                            app:backgroundTint="@color/tile_bg"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/tile_border"
+                            app:strokeWidth="1dp"
+                            tools:text="2 hr" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_4"
+                            style="@style/Widget.Material3.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="0dp"
+                            android:singleLine="true"
+                            android:textAllCaps="false"
+                            android:textColor="@color/tile_text"
+                            android:textSize="13.5sp"
+                            app:backgroundTint="@color/tile_bg"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/tile_border"
+                            app:strokeWidth="1dp"
+                            tools:text="4 hr" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_5"
+                            style="@style/Widget.Material3.Button.UnelevatedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="46dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:fontFeatureSettings="tnum"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="0dp"
+                            android:singleLine="true"
+                            android:textAllCaps="false"
+                            android:textColor="@color/tile_text"
+                            android:textSize="13.5sp"
+                            app:backgroundTint="@color/tile_bg"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/tile_border"
+                            app:strokeWidth="1dp"
+                            tools:text="8 hr" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Custom duration single horizontal row -->
                 <TextView
                     android:id="@+id/custom_label"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
+                    android:layout_marginTop="16dp"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/prompt_custom_label"
-                    android:textAppearance="?attr/textAppearanceTitleSmall"
-                    android:textColor="?attr/colorOnSurface" />
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12.5sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginTop="8dp"
                     android:baselineAligned="false"
                     android:gravity="center_vertical"
@@ -92,42 +292,122 @@
                     <EditText
                         android:id="@+id/custom_amount"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="match_parent"
                         android:layout_weight="1"
+                        android:background="@drawable/bg_custom_input"
+                        android:fontFamily="sans-serif-medium"
+                        android:fontFeatureSettings="tnum"
                         android:hint="@string/prompt_custom_amount_hint"
                         android:importantForAutofill="no"
                         android:inputType="number"
-                        android:maxLength="6" />
+                        android:maxLength="6"
+                        android:paddingHorizontal="12dp"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/input_placeholder"
+                        android:textSize="14sp" />
 
-                    <Spinner
-                        android:id="@+id/custom_unit"
+                    <LinearLayout
+                        android:id="@+id/unit_group"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:minWidth="120dp"
-                        android:contentDescription="@string/prompt_unit_label" />
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_unit_group"
+                        android:contentDescription="@string/prompt_unit_label"
+                        android:orientation="horizontal"
+                        android:padding="3dp">
+
+                        <TextView
+                            android:id="@+id/unit_min"
+                            android:layout_width="46dp"
+                            android:layout_height="match_parent"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:singleLine="true"
+                            android:textColor="@color/seg_text"
+                            android:textSize="12.5sp"
+                            tools:text="Min" />
+
+                        <TextView
+                            android:id="@+id/unit_hr"
+                            android:layout_width="46dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="2dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:singleLine="true"
+                            android:textColor="@color/seg_text"
+                            android:textSize="12.5sp"
+                            tools:text="Hr" />
+
+                        <TextView
+                            android:id="@+id/unit_day"
+                            android:layout_width="46dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="2dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:singleLine="true"
+                            android:textColor="@color/seg_text"
+                            android:textSize="12.5sp"
+                            tools:text="Day" />
+                    </LinearLayout>
                 </LinearLayout>
 
+                <!-- Footer actions -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:gravity="end"
+                    android:layout_marginTop="18dp"
                     android:orientation="horizontal">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/button_cancel"
                         style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/action_cancel" />
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="0dp"
+                        android:singleLine="true"
+                        android:text="@string/action_stay_silent"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_btn_text"
+                        android:textSize="13.5sp"
+                        app:cornerRadius="999dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/button_ok"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/action_ok" />
+                        style="@style/Widget.Material3.Button.UnelevatedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="0dp"
+                        android:singleLine="true"
+                        android:text="@string/action_set_timer"
+                        android:textAllCaps="false"
+                        android:textColor="@color/white"
+                        android:textSize="13.5sp"
+                        app:backgroundTint="@color/brand_primary"
+                        app:cornerRadius="999dp" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>

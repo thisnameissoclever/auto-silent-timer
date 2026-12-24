@@ -45,6 +45,34 @@ class Prefs(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_MONITORING_ENABLED, value).apply()
 
     /**
+     * Suppresses prompts when the ringer switches to silent or vibrate while the
+     * screen is off. Defaults to true so fresh installs and upgrades from earlier
+     * versions both skip background/pocket-triggered routine changes out of the box.
+     */
+    var onlyPromptWhenScreenOn: Boolean
+        get() = prefs.getBoolean(KEY_ONLY_PROMPT_WHEN_SCREEN_ON, true)
+        set(value) = prefs.edit().putBoolean(KEY_ONLY_PROMPT_WHEN_SCREEN_ON, value).apply()
+
+    /**
+     * Suppresses prompts when a silence event lands right next to a Wi-Fi connect
+     * or disconnect transition (a common signature of home/work automation routines).
+     * Defaults to true for both fresh installs and upgrades.
+     */
+    var skipWifiRoutines: Boolean
+        get() = prefs.getBoolean(KEY_SKIP_WIFI_ROUTINES, true)
+        set(value) = prefs.edit().putBoolean(KEY_SKIP_WIFI_ROUTINES, value).apply()
+
+    /**
+     * Seconds before an untouched silent-mode prompt auto-dismisses as if the user
+     * tapped Stay silent. Zero disables auto-dismiss. Defaults to 10 seconds for
+     * both fresh installs and upgrades from earlier versions.
+     */
+    var promptTimeoutSeconds: Int
+        get() = prefs.getInt(KEY_PROMPT_TIMEOUT_SECONDS, DEFAULT_PROMPT_TIMEOUT_SECONDS)
+            .coerceAtLeast(0)
+        set(value) = prefs.edit().putInt(KEY_PROMPT_TIMEOUT_SECONDS, value.coerceAtLeast(0)).apply()
+
+    /**
      * Wall-clock time (epoch millis, [System.currentTimeMillis] basis) at which
      * the ringer should be restored to normal, or 0L when no timer is active.
      */
@@ -52,9 +80,19 @@ class Prefs(context: Context) {
         get() = prefs.getLong(KEY_TIMER_END_AT, 0L)
         set(value) = prefs.edit().putLong(KEY_TIMER_END_AT, value).apply()
 
-    /** Clears any active timer by resetting [timerEndAtMillis] to 0L. */
+    /**
+     * Total duration (in millis) originally chosen for the active timer, or 0L
+     * when no timer is active. Used to compute countdown progress independently of
+     * [lastDurationMillis], which remembers the previous choice even after clearing.
+     */
+    var timerDurationMillis: Long
+        get() = prefs.getLong(KEY_TIMER_DURATION_MILLIS, 0L)
+        set(value) = prefs.edit().putLong(KEY_TIMER_DURATION_MILLIS, value.coerceAtLeast(0L)).apply()
+
+    /** Clears any active timer by resetting [timerEndAtMillis] and [timerDurationMillis] to 0L. */
     fun clearTimer() {
         timerEndAtMillis = 0L
+        timerDurationMillis = 0L
     }
 
     // region Process-death bookkeeping (see ProcessDeath)
@@ -94,6 +132,15 @@ class Prefs(context: Context) {
     val lastKillAt: Long
         get() = prefs.getLong(KEY_LAST_KILL_AT, 0L)
 
+    /**
+     * Timestamp ([lastKillAt]) of the kill notice the user explicitly dismissed,
+     * or 0L. Keying dismissal to a specific timestamp hides only that notice while
+     * letting any future kill recorded via [recordKill] surface again.
+     */
+    var dismissedKillAt: Long
+        get() = prefs.getLong(KEY_DISMISSED_KILL_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_DISMISSED_KILL_AT, value).apply()
+
     /** Records a detected kill so the UI can show why monitoring stopped. */
     fun recordKill(cause: KillCause, description: String?, atMillis: Long) {
         prefs.edit()
@@ -112,11 +159,16 @@ class Prefs(context: Context) {
         private const val KEY_LAST_UNIT = "last_unit"
         private const val KEY_LAST_DURATION_MILLIS = "last_duration_millis"
         private const val KEY_MONITORING_ENABLED = "monitoring_enabled"
+        private const val KEY_ONLY_PROMPT_WHEN_SCREEN_ON = "only_prompt_when_screen_on"
+        private const val KEY_SKIP_WIFI_ROUTINES = "skip_wifi_routines"
+        private const val KEY_PROMPT_TIMEOUT_SECONDS = "prompt_timeout_seconds"
         private const val KEY_TIMER_END_AT = "timer_end_at_millis"
+        private const val KEY_TIMER_DURATION_MILLIS = "timer_duration_millis"
         private const val KEY_SERVICE_ALIVE = "service_alive"
         private const val KEY_LAST_SERVICE_START_AT = "last_service_start_at"
         private const val KEY_LAST_KILL_CAUSE = "last_kill_cause"
         private const val KEY_LAST_KILL_DESCRIPTION = "last_kill_description"
         private const val KEY_LAST_KILL_AT = "last_kill_at"
+        private const val KEY_DISMISSED_KILL_AT = "dismissed_kill_at"
     }
 }

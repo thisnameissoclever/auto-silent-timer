@@ -2,12 +2,68 @@
 <resources>
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
-
-    <color name="brand_primary">#1565C0</color>
-    <color name="brand_primary_container">#D6E3FF</color>
-    <color name="brand_on_primary_container">#001B3D</color>
-    <color name="brand_secondary">#4A6572</color>
-
-    <!-- Scrim used behind the overlay card. -->
     <color name="overlay_scrim">#99000000</color>
+
+    <!-- Light mode palette matching the approved DayNight mockups -->
+    <color name="screen_bg">#F3F5F9</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="card_border">#DCE2EC</color>
+    <color name="divider">#E6EBF2</color>
+
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#4B5563</color>
+
+    <color name="brand_primary">#1D5FD1</color>
+    <color name="brand_primary_pressed">#174EAD</color>
+    <color name="brand_primary_text">#1D5FD1</color>
+    <color name="brand_primary_tint">#E7F0FD</color>
+    <color name="brand_primary_border">#97B8F2</color>
+    <color name="brand_primary_container">#E7F0FD</color>
+    <color name="brand_on_primary_container">#1D5FD1</color>
+    <color name="brand_secondary">#4B5563</color>
+
+    <color name="tonal_bg">#E8EEF7</color>
+    <color name="tonal_text">#1E293B</color>
+    <color name="outline_border">#C4CEDD</color>
+    <color name="outline_text">#1F2937</color>
+
+    <color name="status_ok_bg">#E6F6EC</color>
+    <color name="status_ok_text">#146C38</color>
+    <color name="status_ok_dot">#16A34A</color>
+    <color name="status_ok_icon">#15803D</color>
+
+    <color name="status_off_bg">#E8EDF4</color>
+    <color name="status_off_text">#374151</color>
+    <color name="status_off_dot">#6B7280</color>
+
+    <color name="warn_bg">#FEF8E8</color>
+    <color name="warn_border">#E8BE67</color>
+    <color name="warn_pill_bg">#FCECC6</color>
+    <color name="warn_text">#8A4B08</color>
+    <color name="warn_dot">#C27803</color>
+    <color name="warn_btn_bg">#FBE9BE</color>
+    <color name="warn_btn_border">#D9A744</color>
+    <color name="warn_btn_text">#743E06</color>
+
+    <color name="switch_off_track">#DFE5EE</color>
+    <color name="switch_off_border">#8B97AA</color>
+    <color name="switch_off_thumb">#596579</color>
+    <color name="switch_on_track">#1D5FD1</color>
+    <color name="switch_on_thumb">#FFFFFF</color>
+
+    <color name="progress_track">#DFE6F1</color>
+
+    <!-- Overlay modal palette -->
+    <color name="modal_bg">#FFFFFF</color>
+    <color name="modal_border">#D9E1EC</color>
+    <color name="tile_bg">#F3F6FA</color>
+    <color name="tile_border">#D6DFEC</color>
+    <color name="tile_text">#1F2937</color>
+    <color name="input_bg">#F7F9FC</color>
+    <color name="input_border">#C4CEDD</color>
+    <color name="input_placeholder">#596270</color>
+    <color name="seg_bg">#F3F6FA</color>
+    <color name="seg_border">#D4DDEA</color>
+    <color name="seg_text">#374151</color>
+    <color name="text_btn_text">#374151</color>
 </resources>

@@ -4,13 +4,15 @@ package com.vibes.autosilenttimer
  * Time-unit options for the custom-duration row.
  *
  * [label] matches both the entries of the `time_units` string-array (used by the
- * unit Spinner) and the value persisted by [Prefs.lastUnit], so the three stay
- * in sync. Ordinals are MINUTES, HOURS, DAYS — matching the array order.
+ * unit Spinner) and the value persisted by [Prefs.lastUnit], so those stay
+ * in sync across app versions. [shortLabel] supplies the compact text for chip/toggle
+ * UI without breaking persisted preferences. Ordinals are MINUTES, HOURS, DAYS - matching
+ * the array order.
  */
-enum class TimeUnitOption(val label: String, val millisPerUnit: Long) {
-    MINUTES("minutes", 60_000L),
-    HOURS("hours", 3_600_000L),
-    DAYS("days", 86_400_000L);
+enum class TimeUnitOption(val label: String, val shortLabel: String, val millisPerUnit: Long) {
+    MINUTES("minutes", "Min", 60_000L),
+    HOURS("hours", "Hr", 3_600_000L),
+    DAYS("days", "Day", 86_400_000L);
 
     companion object {
         /** Resolves a [TimeUnitOption] from its [label], defaulting to [HOURS]. */
@@ -34,10 +36,10 @@ sealed class LastDurationSelection {
 val PRESETS: List<Preset> = listOf(
     Preset("15 min", 15L * TimeUnitOption.MINUTES.millisPerUnit),
     Preset("30 min", 30L * TimeUnitOption.MINUTES.millisPerUnit),
-    Preset("1 hour", 1L * TimeUnitOption.HOURS.millisPerUnit),
-    Preset("2 hours", 2L * TimeUnitOption.HOURS.millisPerUnit),
-    Preset("4 hours", 4L * TimeUnitOption.HOURS.millisPerUnit),
-    Preset("8 hours", 8L * TimeUnitOption.HOURS.millisPerUnit),
+    Preset("1 hr", 1L * TimeUnitOption.HOURS.millisPerUnit),
+    Preset("2 hr", 2L * TimeUnitOption.HOURS.millisPerUnit),
+    Preset("4 hr", 4L * TimeUnitOption.HOURS.millisPerUnit),
+    Preset("8 hr", 8L * TimeUnitOption.HOURS.millisPerUnit),
 )
 
 /** Converts a [value] expressed in [unit]s into milliseconds. */

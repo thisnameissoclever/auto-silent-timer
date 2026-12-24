@@ -2,54 +2,73 @@
 <resources>
     <string name="app_name">Auto Silent Timer</string>
 
-    <!-- Generic actions -->
-    <string name="action_ok">OK</string>
-    <string name="action_cancel">Cancel</string>
-    <string name="action_save">Save</string>
-    <string name="action_start">Start monitoring</string>
-    <string name="action_stop">Stop monitoring</string>
-    <string name="action_grant">Grant</string>
+    <!-- Actions -->
     <string name="action_allow">Allow</string>
-    <string name="action_open_settings">Open settings</string>
-    <string name="action_done">Done</string>
+    <string name="action_allow_background_battery">Allow background battery</string>
     <string name="action_restore_sound">Restore sound</string>
-    <string name="action_stop_timer">Stop timer</string>
+    <string name="action_stop_timer">Stay silent</string>
+    <string name="action_stay_silent">Stay silent</string>
+    <string name="action_set_timer">Set timer</string>
 
     <!-- Overlay prompt (shown when the user switches to silent/vibrate) -->
-    <string name="prompt_title">Silent mode on — set a timer?</string>
-    <string name="prompt_message">Choose how long to stay silent. Your phone turns the sound back on automatically when the time is up.</string>
+    <string name="prompt_title">Set silent timer</string>
+    <string name="prompt_choose_duration">Choose a duration</string>
+    <string name="prompt_resume_today">Sound resumes at %1$s</string>
+    <string name="prompt_resume_tomorrow">Sound resumes tomorrow at %1$s</string>
+    <string name="prompt_resume_days">Sound resumes in %1$d days at %2$s</string>
     <string name="prompt_presets_label">Quick presets</string>
     <string name="prompt_custom_label">Custom duration</string>
     <string name="prompt_custom_amount_hint">Amount</string>
-    <string name="prompt_unit_label">Unit</string>
+    <string name="prompt_unit_label">Duration unit</string>
 
-    <!-- Main / onboarding screen -->
+    <!-- Main screen -->
     <string name="main_title">Auto Silent Timer</string>
-    <string name="main_intro">Get prompted for an auto-restore timer whenever you switch your phone to silent or vibrate.</string>
-    <string name="main_placeholder">Setup screen coming soon.</string>
-    <string name="main_section_status">Status</string>
+    <string name="main_section_filters">Prompt settings</string>
     <string name="main_section_permissions">Permissions</string>
+    <string name="content_desc_monitoring">Monitoring</string>
+    <string name="content_desc_dismiss_notice">Dismiss notice</string>
+
+    <!-- Prompt settings -->
+    <string name="filter_screen_on_title">Only when screen is on</string>
+    <string name="filter_screen_on_desc">Skips prompts while the screen is off</string>
+    <string name="filter_skip_wifi_title">Skip Wi-Fi routines</string>
+    <string name="filter_skip_wifi_desc">Ignores silent mode triggered as Wi-Fi connects or disconnects</string>
+    <string name="prompt_timeout_title">Auto-dismiss prompt</string>
+    <string name="prompt_timeout_desc">Closes without a timer if ignored</string>
+    <string name="prompt_timeout_5s">5s</string>
+    <string name="prompt_timeout_10s">10s</string>
+    <string name="prompt_timeout_15s">15s</string>
+    <string name="prompt_timeout_30s">30s</string>
+    <string name="prompt_timeout_off">Off</string>
+    <string name="prompt_timeout_5s_desc">5 seconds</string>
+    <string name="prompt_timeout_10s_desc">10 seconds</string>
+    <string name="prompt_timeout_15s_desc">15 seconds</string>
+    <string name="prompt_timeout_30s_desc">30 seconds</string>
+    <string name="prompt_timeout_off_desc">Off</string>
 
     <!-- Status labels -->
-    <string name="status_monitoring_on">Monitoring is on</string>
-    <string name="status_monitoring_off">Monitoring is off</string>
-    <string name="status_timer_none">No active timer</string>
-    <string name="status_timer_format">Sound resumes in %1$s</string>
+    <string name="status_monitoring_on">Monitoring on</string>
+    <string name="status_monitoring_off">Monitoring off</string>
+    <string name="status_monitoring_setup">Setup needed</string>
+    <string name="status_timer_none">Switch to silent or vibrate to start a timer.</string>
     <string name="status_timer_until_format">Sound resumes at %1$s</string>
 
-    <!-- Permission rows -->
+    <!-- Permissions -->
+    <string name="perm_group_required">Required</string>
+    <string name="perm_group_recommended">Recommended</string>
+    <string name="perm_summary_all_format">All %1$d granted</string>
+    <string name="perm_summary_partial_format">%1$d of %2$d granted</string>
     <string name="perm_overlay_title">Display over other apps</string>
-    <string name="perm_overlay_desc">Lets the app show the silent-mode prompt on top of whatever you are doing.</string>
+    <string name="perm_overlay_desc">Shows the timer prompt over apps</string>
     <string name="perm_dnd_title">Do Not Disturb access</string>
-    <string name="perm_dnd_desc">Required to switch the ringer in and out of silent.</string>
+    <string name="perm_dnd_desc">Changes ringer to and from silent</string>
     <string name="perm_notifications_title">Notifications</string>
-    <string name="perm_notifications_desc">Used for the monitoring status and the silent-timer alert.</string>
-    <string name="perm_exact_alarm_title">Alarms &amp; reminders</string>
-    <string name="perm_exact_alarm_desc">Lets the restore timer fire at the exact time you choose.</string>
-    <string name="perm_battery_title">Background battery use</string>
-    <string name="perm_battery_desc">Lets Android keep monitoring running while the phone sits idle. Without it, many phones stop the app after a while.</string>
+    <string name="perm_notifications_desc">Shows timer status and alerts</string>
+    <string name="perm_exact_alarm_title">Alarms and reminders</string>
+    <string name="perm_exact_alarm_desc">Restores sound at the exact time</string>
+    <string name="perm_battery_title">Background battery</string>
+    <string name="perm_battery_desc">Keeps monitoring alive when idle</string>
     <string name="perm_status_granted">Granted</string>
-    <string name="perm_status_needed">Needed</string>
 
     <!-- Notification channels -->
     <string name="channel_monitor_name">Monitoring</string>
@@ -71,5 +90,5 @@
     <string name="msg_timer_set_format">Sound resumes in %1$s</string>
     <string name="msg_timer_cleared">Timer cleared</string>
     <string name="msg_sound_restored">Sound restored</string>
-    <string name="msg_timer_stopped">Timer stopped — staying silent</string>
+    <string name="msg_timer_stopped">Timer stopped, staying silent</string>
 </resources>

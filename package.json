@@ -15,13 +15,15 @@
     "clean": "node scripts/run-gradle.js clean",
     "lint": "node scripts/run-gradle.js lint",
     "test": "node scripts/run-gradle.js testDebugUnitTest",
-    "devices": "node scripts/run-adb.js devices",
+    "test:devices": "node --test ./scripts/dev-devices.test.mjs",
+    "devices": "node scripts/dev-devices.mjs status",
+    "devices:adb": "node scripts/run-adb.js devices",
     "logcat": "node scripts/run-adb.js logcat",
     "uninstall-apk": "node scripts/run-adb.js uninstall com.vibes.autosilenttimer",
     "encrypt-keystore": "node scripts/crypto-keystore.js encrypt",
     "decrypt-keystore": "node scripts/crypto-keystore.js decrypt"
   },
   "engines": {
-    "node": ">=16"
+    "node": ">=18"
   }
 }

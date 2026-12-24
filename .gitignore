@@ -43,3 +43,4 @@ npm-debug.log*
 !/credentials/env.enc
 .env
 .env*.local
+.local-build/
