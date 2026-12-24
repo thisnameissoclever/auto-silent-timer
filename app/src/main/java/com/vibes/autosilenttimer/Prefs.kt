@@ -73,6 +73,15 @@ class Prefs(context: Context) {
         set(value) = prefs.edit().putInt(KEY_PROMPT_TIMEOUT_SECONDS, value.coerceAtLeast(0)).apply()
 
     /**
+     * Wall-clock time (epoch millis) when the user last answered Google Play's
+     * flexible in-app update sheet, or 0L if never. Used to enforce a quiet period
+     * between ordinary update prompts without muting high-priority releases.
+     */
+    var lastUpdatePromptAtMillis: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_PROMPT_AT, 0L).coerceAtLeast(0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_PROMPT_AT, value.coerceAtLeast(0L)).apply()
+
+    /**
      * Wall-clock time (epoch millis, [System.currentTimeMillis] basis) at which
      * the ringer should be restored to normal, or 0L when no timer is active.
      */
@@ -162,6 +171,7 @@ class Prefs(context: Context) {
         private const val KEY_ONLY_PROMPT_WHEN_SCREEN_ON = "only_prompt_when_screen_on"
         private const val KEY_SKIP_WIFI_ROUTINES = "skip_wifi_routines"
         private const val KEY_PROMPT_TIMEOUT_SECONDS = "prompt_timeout_seconds"
+        private const val KEY_LAST_UPDATE_PROMPT_AT = "last_update_prompt_at_millis"
         private const val KEY_TIMER_END_AT = "timer_end_at_millis"
         private const val KEY_TIMER_DURATION_MILLIS = "timer_duration_millis"
         private const val KEY_SERVICE_ALIVE = "service_alive"

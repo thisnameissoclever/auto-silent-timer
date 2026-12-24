@@ -59,9 +59,10 @@ android {
         minSdk = 26
         targetSdk = 36
         // Google Play rejects a reused version code, so every upload after the
-        // first has to increase this. 2 assumes 1.0 (1) is the version currently
-        // live in the Console; check the Console and adjust if it is higher.
-        versionCode = 2
+        // first has to increase this. 3 supersedes 1.1 (2) on Internal testing
+        // so Production ships with Google Play In-App Updates included (prior
+        // Production release was 1.0 (1)).
+        versionCode = 3
         versionName = "1.1"
     }
 
@@ -108,6 +109,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("com.google.android.play:app-update:2.1.0")
 
     testImplementation("junit:junit:4.13.2")
 }
