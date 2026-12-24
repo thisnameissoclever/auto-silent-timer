@@ -942,7 +942,10 @@ function withRecordLock(mutator, options = {}) {
       } catch (statError) {
         // Lock was released right before statSync; retry mkdirSync immediately
         // instead of breaking a brand-new lock created by another process.
-        if (statError && statError.code === 'ENOENT') continue;
+        if (statError && statError.code === 'ENOENT') {
+          if (Date.now() >= deadline) return { acquired: false, record: readRecord(options) };
+          continue;
+        }
         age = Infinity;
       }
       if (age > staleMs) {

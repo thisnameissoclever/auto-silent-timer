@@ -16,6 +16,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
 
 import deviceOwner from './dev-device-owner.js';
@@ -175,7 +176,7 @@ function deepProcessScan() {
   try {
     if (process.platform === 'win32') {
       const system = process.env.SystemRoot || process.env.SYSTEMROOT || process.env.windir || 'C:\\Windows';
-      const powershell = `${system}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+      const powershell = path.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
       const output = execFileSync(
         powershell,
         ['-NoProfile', '-NonInteractive', '-Command',

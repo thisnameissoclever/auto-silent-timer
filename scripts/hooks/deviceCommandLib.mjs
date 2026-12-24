@@ -44,7 +44,7 @@ const EMULATOR_READ_ONLY_FLAGS = new Set([
 const WRAPPER_VALUE_OPTIONS = {
   sudo: new Set(['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U']),
   doas: new Set(['-u', '-C']),
-  env: new Set(['-u', '-C', '-S', '--unset', '--chdir', '--split-string']),
+  env: new Set(['-u', '-C', '--unset', '--chdir']),
   timeout: new Set(['-k', '-s', '--kill-after', '--signal']),
   stdbuf: new Set(['-i', '-o', '-e', '--input', '--output', '--error']),
 };
@@ -254,15 +254,36 @@ function splitStatements(command, { isPowerShell = false } = {}) {
   return statements;
 }
 
-/** Strips outer matching subshell parentheses `( ... )` from a statement. */
-function unwrapSubshell(statement) {
+/** Strips outer matching subshell parentheses `( ... )` from a statement while ignoring quoted parens. */
+function unwrapSubshell(statement, { isPowerShell = false } = {}) {
   let text = statement.trim();
   while (text.startsWith('(') && text.endsWith(')')) {
     let depth = 0;
+    let quote = null;
     let wrapsWhole = true;
     for (let i = 0; i < text.length; i += 1) {
-      if (text[i] === '(') depth += 1;
-      else if (text[i] === ')') depth -= 1;
+      const ch = text[i];
+      const next = text[i + 1];
+      if (quote === "'") {
+        if (ch === "'" && isPowerShell && next === "'") i += 1;
+        else if (ch === "'") quote = null;
+        continue;
+      }
+      if (quote === '"') {
+        if (!isPowerShell && ch === '\\' && next !== undefined) i += 1;
+        else if (ch === '"') quote = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        continue;
+      }
+      if (!isPowerShell && ch === '\\' && next !== undefined) {
+        i += 1;
+        continue;
+      }
+      if (ch === '(') depth += 1;
+      else if (ch === ')') depth -= 1;
       if (depth === 0 && i < text.length - 1) {
         wrapsWhole = false;
         break;
@@ -339,7 +360,7 @@ function tokenize(statement, { isPowerShell = false } = {}) {
   return tokens;
 }
 
-function stripLeadingNoise(tokens) {
+function stripLeadingNoise(tokens, extraCommands = []) {
   let index = 0;
   while (index < tokens.length) {
     const tok = tokens[index];
@@ -366,6 +387,20 @@ function stripLeadingNoise(tokens) {
       if (arg === '--') {
         index += 1;
         break;
+      }
+      if (base === 'env') {
+        if ((arg === '-S' || arg === '--split-string') && tokens[index + 1] !== undefined) {
+          extraCommands.push([tokens[index + 1], ...tokens.slice(index + 2).map(quoteIfNeeded)].join(' '));
+          return [];
+        }
+        if (arg.startsWith('--split-string=')) {
+          extraCommands.push([arg.slice('--split-string='.length), ...tokens.slice(index + 1).map(quoteIfNeeded)].join(' '));
+          return [];
+        }
+        if (arg.startsWith('-S') && arg.length > 2) {
+          extraCommands.push([arg.slice(2), ...tokens.slice(index + 1).map(quoteIfNeeded)].join(' '));
+          return [];
+        }
       }
       if (arg.startsWith('-')) {
         const hasInlineValue = arg.includes('=');
@@ -521,7 +556,235 @@ function quoteIfNeeded(token) {
   return /\s/.test(text) ? `"${text}"` : text;
 }
 
-function classifyNestedShell(base, args, found, depth) {
+function quoteStartProcessArg(part) {
+  const text = String(part);
+  if (!/[;|&<>]/.test(text)) return text;
+  if (text.includes('"')) return `'${text.replaceAll("'", "''")}'`;
+  return `"${text}"`;
+}
+
+function tokenizeStartProcess(statement) {
+  const items = [];
+  let current = '';
+  let quote = null;
+  let hasToken = false;
+  let arrayDepth = 0;
+
+  const flushWord = () => {
+    if (hasToken) {
+      items.push({ kind: 'word', value: current });
+      current = '';
+      hasToken = false;
+    }
+  };
+
+  for (let i = 0; i < statement.length; i += 1) {
+    const ch = statement[i];
+    const next = statement[i + 1];
+
+    if (quote === "'") {
+      if (ch === "'" && next === "'") {
+        current += "'";
+        i += 1;
+      } else if (ch === "'") {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      hasToken = true;
+      continue;
+    }
+
+    if (ch === ',') {
+      flushWord();
+      items.push({ kind: 'comma', value: ',' });
+      continue;
+    }
+
+    if (ch === '@' && next === '(') {
+      flushWord();
+      items.push({ kind: 'array-open', value: '@(' });
+      arrayDepth += 1;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '(' && !hasToken) {
+      items.push({ kind: 'array-open', value: '(' });
+      arrayDepth += 1;
+      continue;
+    }
+
+    if (ch === ')' && arrayDepth > 0) {
+      flushWord();
+      items.push({ kind: 'array-close', value: ')' });
+      arrayDepth -= 1;
+      continue;
+    }
+
+    if (/\s/.test(ch)) {
+      flushWord();
+      continue;
+    }
+
+    current += ch;
+    hasToken = true;
+  }
+
+  flushWord();
+  return items;
+}
+
+function parseStartProcessInvocation(statement) {
+  const startProcessFlags = new Set(['-wait', '-nonewwindow', '-passthru', '-usenewenvironment', '-loaduserprofile']);
+  const startProcessValueFlags = new Set([
+    '-workingdirectory', '-windowstyle', '-verb', '-credential',
+    '-redirectstandardoutput', '-redirectstandarderror', '-redirectstandardinput', '-environment',
+  ]);
+  const items = tokenizeStartProcess(statement);
+  let startIndex = 0;
+  while (startIndex < items.length) {
+    if (items[startIndex].kind === 'word') {
+      const base = normalizeBasename(items[startIndex].value);
+      if (base === 'start-process' || base === 'saps') break;
+    }
+    startIndex += 1;
+  }
+  if (startIndex >= items.length) return null;
+
+  let filePath = '';
+  const argParts = [];
+  for (let i = startIndex + 1; i < items.length; i += 1) {
+    const item = items[i];
+    if (item.kind !== 'word') continue;
+    const flag = item.value.toLowerCase();
+    if (flag === '-filepath' && items[i + 1]?.kind === 'word') {
+      filePath = items[i + 1].value;
+      i += 1;
+    } else if (flag === '-argumentlist') {
+      i += 1;
+      if (items[i]?.kind === 'array-open') {
+        let depth = 1;
+        i += 1;
+        while (i < items.length && depth > 0) {
+          if (items[i].kind === 'array-open') depth += 1;
+          else if (items[i].kind === 'array-close') depth -= 1;
+          else if (items[i].kind === 'word') argParts.push(items[i].value);
+          i += 1;
+        }
+        i -= 1;
+      } else if (items[i]?.kind === 'word') {
+        argParts.push(items[i].value);
+        while (items[i + 1]?.kind === 'comma' && items[i + 2]?.kind === 'word') {
+          argParts.push(items[i + 2].value);
+          i += 2;
+        }
+      }
+    } else if (startProcessFlags.has(flag)) {
+      continue;
+    } else if (startProcessValueFlags.has(flag)) {
+      i += 1;
+    } else if (!filePath && !item.value.startsWith('-')) {
+      filePath = item.value;
+    } else if (filePath) {
+      argParts.push(item.value);
+    }
+  }
+  if (!filePath) return '';
+  const formattedArgs = argParts.length === 1
+    ? argParts[0]
+    : argParts.map(quoteStartProcessArg).join(' ');
+  return formattedArgs ? `${quoteIfNeeded(filePath)} ${formattedArgs}` : quoteIfNeeded(filePath);
+}
+
+function extractAttachedShellCommand(statement, shellBase) {
+  let i = 0;
+  let quote = null;
+  let sawShell = false;
+
+  while (i < statement.length) {
+    const ch = statement[i];
+    if (quote) {
+      if (quote === '"' && ch === '\\' && statement[i + 1] !== undefined) i += 2;
+      else {
+        if (ch === quote) quote = null;
+        i += 1;
+      }
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+    if (!sawShell) {
+      let end = i;
+      while (end < statement.length && !/\s/.test(statement[end])) {
+        if (statement[end] === "'" || statement[end] === '"') {
+          const innerQ = statement[end];
+          end += 1;
+          while (end < statement.length && statement[end] !== innerQ) {
+            if (innerQ === '"' && statement[end] === '\\' && statement[end + 1] !== undefined) end += 2;
+            else end += 1;
+          }
+          if (end < statement.length) end += 1;
+        } else {
+          end += 1;
+        }
+      }
+      const rawTok = statement.slice(i, end).replace(/^['"]|['"]$/g, '');
+      if (normalizeBasename(rawTok) === shellBase) sawShell = true;
+      i = end;
+      continue;
+    }
+
+    if (ch !== '-') return null;
+    let flagEnd = i;
+    while (flagEnd < statement.length && /[A-Za-z-]/.test(statement[flagEnd])) flagEnd += 1;
+    const flag = statement.slice(i, flagEnd);
+    const nextChar = statement[flagEnd];
+    if (/^-[A-Za-z]*c$/.test(flag) && (nextChar === '"' || nextChar === "'")) {
+      const q = nextChar;
+      let j = flagEnd + 1;
+      let body = '';
+      while (j < statement.length && statement[j] !== q) {
+        if (q === '"' && statement[j] === '\\' && statement[j + 1] !== undefined) {
+          body += statement[j + 1];
+          j += 2;
+        } else {
+          body += statement[j];
+          j += 1;
+        }
+      }
+      return body;
+    }
+    i = flagEnd;
+    while (i < statement.length && !/\s/.test(statement[i])) {
+      if (statement[i] === "'" || statement[i] === '"') {
+        quote = statement[i];
+        i += 1;
+        break;
+      }
+      i += 1;
+    }
+  }
+  return null;
+}
+
+function classifyNestedShell(base, args, statement, found, depth) {
   if (depth >= MAX_DEPTH) return false;
   if (base === 'powershell' || base === 'pwsh') {
     for (let i = 0; i < args.length; i += 1) {
@@ -558,50 +821,16 @@ function classifyNestedShell(base, args, found, depth) {
         return true;
       }
     }
+    const attached = extractAttachedShellCommand(statement, base);
+    if (attached) {
+      classifyInto(attached, found, false, depth + 1);
+      return true;
+    }
     return false;
   }
   if (base === 'start-process' || base === 'saps') {
-    const startProcessFlags = new Set(['-wait', '-nonewwindow', '-passthru', '-usenewenvironment', '-loaduserprofile']);
-    const startProcessValueFlags = new Set([
-      '-workingdirectory', '-windowstyle', '-verb', '-credential',
-      '-redirectstandardoutput', '-redirectstandarderror', '-redirectstandardinput', '-environment',
-    ]);
-    let filePath = '';
-    const argParts = [];
-    for (let i = 0; i < args.length; i += 1) {
-      const flag = args[i].toLowerCase();
-      if (flag === '-filepath' && args[i + 1]) {
-        filePath = args[i + 1];
-        i += 1;
-      } else if (flag === '-argumentlist') {
-        i += 1;
-        while (i < args.length) {
-          const raw = args[i];
-          const lower = raw.toLowerCase();
-          if (argParts.length > 0 && !args[i - 1]?.endsWith(',') && (startProcessFlags.has(lower) || startProcessValueFlags.has(lower))) {
-            break;
-          }
-          argParts.push(raw.replace(/,$/, ''));
-          i += 1;
-          if (!raw.endsWith(',') && args[i] && (startProcessFlags.has(args[i].toLowerCase()) || startProcessValueFlags.has(args[i].toLowerCase()))) {
-            break;
-          }
-        }
-        i -= 1;
-      } else if (startProcessFlags.has(flag)) {
-        continue;
-      } else if (startProcessValueFlags.has(flag)) {
-        i += 1;
-      } else if (!filePath && !args[i].startsWith('-')) {
-        filePath = args[i];
-      } else if (filePath) {
-        argParts.push(args[i]);
-      }
-    }
-    if (filePath) {
-      const rebuilt = [quoteIfNeeded(filePath), ...argParts.map((part) => quoteIfNeeded(part.replace(/,$/, '')))].join(' ');
-      classifyInto(rebuilt, found, true, depth + 1);
-    }
+    const rebuilt = parseStartProcessInvocation(statement);
+    if (rebuilt) classifyInto(rebuilt, found, true, depth + 1);
     return true;
   }
   return false;
@@ -615,21 +844,25 @@ function classifyInto(command, found, isPowerShell, depth) {
   }
 
   for (const rawStatement of splitStatements(command, { isPowerShell })) {
-    const statement = unwrapSubshell(rawStatement);
+    const statement = unwrapSubshell(rawStatement, { isPowerShell });
     if (statement !== rawStatement.trim()) {
       classifyInto(statement, found, isPowerShell, depth + 1);
       continue;
     }
 
     const rawTokens = tokenize(statement, { isPowerShell });
-    const tokens = stripLeadingNoise(rawTokens);
+    const extraCommands = [];
+    const tokens = stripLeadingNoise(rawTokens, extraCommands);
+    for (const extra of extraCommands) {
+      classifyInto(extra, found, false, depth + 1);
+    }
     if (!tokens.length) continue;
 
     const executable = tokens[0];
     const base = normalizeBasename(executable);
     const args = tokens.slice(1);
 
-    if (classifyNestedShell(base, args, found, depth)) continue;
+    if (classifyNestedShell(base, args, statement, found, depth)) continue;
 
     if (base === 'adb') {
       classifyAdb(args, found);
