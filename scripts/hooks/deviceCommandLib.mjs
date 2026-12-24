@@ -125,6 +125,10 @@ function extractEmbeddedCommands(command, { isPowerShell = false } = {}) {
         i += 1;
         continue;
       }
+      if (isPowerShell && ch === '`' && next !== undefined) {
+        i += 1;
+        continue;
+      }
       if (ch === '"') {
         quote = null;
         continue;
@@ -147,6 +151,7 @@ function extractEmbeddedCommands(command, { isPowerShell = false } = {}) {
           else if (innerCh === "'") innerQuote = null;
         } else if (innerQuote === '"') {
           if (!isPowerShell && innerCh === '\\' && innerNext !== undefined) j += 1;
+          else if (isPowerShell && innerCh === '`' && innerNext !== undefined) j += 1;
           else if (innerCh === '"') innerQuote = null;
         } else if (innerCh === "'" || innerCh === '"') {
           innerQuote = innerCh;
@@ -214,6 +219,9 @@ function splitStatements(command, { isPowerShell = false } = {}) {
     if (quote === '"') {
       current += ch;
       if (!isPowerShell && ch === '\\' && next !== undefined) {
+        current += next;
+        i += 1;
+      } else if (isPowerShell && ch === '`' && next !== undefined) {
         current += next;
         i += 1;
       } else if (ch === '"') {
@@ -321,6 +329,9 @@ function tokenize(statement, { isPowerShell = false } = {}) {
 
     if (quote === '"') {
       if (!isPowerShell && ch === '\\' && (next === '"' || next === '\\' || next === '$' || next === '`')) {
+        current += next;
+        i += 1;
+      } else if (isPowerShell && ch === '`' && next !== undefined) {
         current += next;
         i += 1;
       } else if (ch === '"') {
@@ -762,10 +773,11 @@ function extractAttachedShellCommand(statement, shellBase) {
       continue;
     }
 
-    if (ch !== '-') return null;
+    if (ch !== '-' && ch !== '+') return null;
     let flagEnd = i;
-    while (flagEnd < statement.length && /[A-Za-z-]/.test(statement[flagEnd])) flagEnd += 1;
+    while (flagEnd < statement.length && /[A-Za-z+-]/.test(statement[flagEnd])) flagEnd += 1;
     const flag = statement.slice(i, flagEnd);
+    if (flag === '--') return null;
     const nextChar = statement[flagEnd];
     if (/^-[A-Za-z]*c[A-Za-z]*$/.test(flag) && (nextChar === '"' || nextChar === "'")) {
       const q = nextChar;
@@ -791,7 +803,7 @@ function extractAttachedShellCommand(statement, shellBase) {
       }
       i += 1;
     }
-    if ((flag === '-o' || flag === '-O') && !quote) {
+    if ((/^-[A-Za-z]*[oO]$/.test(flag) || flag === '+o' || flag === '+O') && !quote) {
       while (i < statement.length && /\s/.test(statement[i])) i += 1;
       while (i < statement.length && !/\s/.test(statement[i])) {
         if (statement[i] === "'" || statement[i] === '"') {
