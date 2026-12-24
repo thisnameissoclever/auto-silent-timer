@@ -271,6 +271,7 @@ function unwrapSubshell(statement, { isPowerShell = false } = {}) {
       }
       if (quote === '"') {
         if (!isPowerShell && ch === '\\' && next !== undefined) i += 1;
+        else if (isPowerShell && ch === '`' && next !== undefined) i += 1;
         else if (ch === '"') quote = null;
         continue;
       }
@@ -389,16 +390,23 @@ function stripLeadingNoise(tokens, extraCommands = []) {
         break;
       }
       if (base === 'env') {
-        if ((arg === '-S' || arg === '--split-string') && tokens[index + 1] !== undefined) {
-          extraCommands.push([tokens[index + 1], ...tokens.slice(index + 2).map(quoteIfNeeded)].join(' '));
+        const shortSplit = /^-[i0v]*S([\s\S]*)$/.exec(arg);
+        if (shortSplit) {
+          if (shortSplit[1]) {
+            extraCommands.push(`env ${[shortSplit[1], ...tokens.slice(index + 1).map(quoteIfNeeded)].join(' ')}`);
+            return [];
+          }
+          if (tokens[index + 1] !== undefined) {
+            extraCommands.push(`env ${[tokens[index + 1], ...tokens.slice(index + 2).map(quoteIfNeeded)].join(' ')}`);
+            return [];
+          }
+        }
+        if (arg === '--split-string' && tokens[index + 1] !== undefined) {
+          extraCommands.push(`env ${[tokens[index + 1], ...tokens.slice(index + 2).map(quoteIfNeeded)].join(' ')}`);
           return [];
         }
         if (arg.startsWith('--split-string=')) {
-          extraCommands.push([arg.slice('--split-string='.length), ...tokens.slice(index + 1).map(quoteIfNeeded)].join(' '));
-          return [];
-        }
-        if (arg.startsWith('-S') && arg.length > 2) {
-          extraCommands.push([arg.slice(2), ...tokens.slice(index + 1).map(quoteIfNeeded)].join(' '));
+          extraCommands.push(`env ${[arg.slice('--split-string='.length), ...tokens.slice(index + 1).map(quoteIfNeeded)].join(' ')}`);
           return [];
         }
       }
@@ -558,7 +566,7 @@ function quoteIfNeeded(token) {
 
 function quoteStartProcessArg(part) {
   const text = String(part);
-  if (!/[;|&<>]/.test(text)) return text;
+  if (!/[;|&<>\r\n]/.test(text)) return text;
   if (text.includes('"')) return `'${text.replaceAll("'", "''")}'`;
   return `"${text}"`;
 }
@@ -595,7 +603,10 @@ function tokenizeStartProcess(statement) {
     }
 
     if (quote === '"') {
-      if (ch === '"') {
+      if (ch === '`' && next !== undefined) {
+        current += next;
+        i += 1;
+      } else if (ch === '"') {
         quote = null;
       } else {
         current += ch;
@@ -756,7 +767,7 @@ function extractAttachedShellCommand(statement, shellBase) {
     while (flagEnd < statement.length && /[A-Za-z-]/.test(statement[flagEnd])) flagEnd += 1;
     const flag = statement.slice(i, flagEnd);
     const nextChar = statement[flagEnd];
-    if (/^-[A-Za-z]*c$/.test(flag) && (nextChar === '"' || nextChar === "'")) {
+    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(flag) && (nextChar === '"' || nextChar === "'")) {
       const q = nextChar;
       let j = flagEnd + 1;
       let body = '';
@@ -779,6 +790,17 @@ function extractAttachedShellCommand(statement, shellBase) {
         break;
       }
       i += 1;
+    }
+    if ((flag === '-o' || flag === '-O') && !quote) {
+      while (i < statement.length && /\s/.test(statement[i])) i += 1;
+      while (i < statement.length && !/\s/.test(statement[i])) {
+        if (statement[i] === "'" || statement[i] === '"') {
+          quote = statement[i];
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
     }
   }
   return null;

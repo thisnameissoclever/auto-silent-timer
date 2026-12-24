@@ -438,11 +438,53 @@ describe('deviceCommandLib.mjs classification', () => {
       ['emulator'],
     );
     assert.deepEqual(
+      classifyDeviceCommand('env -iS "adb -s emulator-5554 install app.apk"', { toolName: 'Bash' }).resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('env -vS"adb -s emulator-5554 install app.apk"', { toolName: 'Bash' }).resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('env -S "-u FOO adb -s emulator-5554 install app.apk"', { toolName: 'Bash' }).resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('env -S "-C /tmp adb -s emulator-5554 install app.apk"', { toolName: 'Bash' }).resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('env -uSESSION_ID adb -s emulator-5554 install app.apk', { toolName: 'Bash' }).resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('Start-Process bash -ArgumentList "-c`"adb -s emulator-5554 install app.apk`""', { toolName: 'PowerShell' }).resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('Start-Process adb -ArgumentList "`"-s`" PHYS1 install app.apk"', { toolName: 'PowerShell' }).resources,
+      ['physical-device'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('Start-Process adb -ArgumentList "-s emulator-5554 `"devices`""', { toolName: 'PowerShell' }).resources,
+      [],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('Start-Process adb -ArgumentList "-s", "emulator-5554", "devices\nadb -s PHYS1 shell id"', { toolName: 'PowerShell' }).resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
       classifyDeviceCommand('(adb -s emulator-5554 shell "echo )")', { toolName: 'Bash' }).resources,
+      ['emulator'],
+    );
+    assert.deepEqual(
+      classifyDeviceCommand('(adb -s emulator-5554 shell "echo `")")', { toolName: 'PowerShell' }).resources,
       ['emulator'],
     );
     assert.deepEqual(classifyDeviceCommand('bash -ec "adb -s emulator-5554 install app.apk"').resources, ['emulator']);
     assert.deepEqual(classifyDeviceCommand('bash -c"adb -s emulator-5554 install app.apk"').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('bash -ce"adb -s emulator-5554 install app.apk"').resources, ['emulator']);
+    assert.deepEqual(classifyDeviceCommand('bash -o pipefail -c"adb -s emulator-5554 install app.apk"').resources, ['emulator']);
     assert.deepEqual(classifyDeviceCommand('cmd /c"adb -s emulator-5554 install app.apk"').resources, ['emulator']);
     if (process.platform === 'win32') {
       assert.deepEqual(
